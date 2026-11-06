@@ -1,0 +1,4 @@
+# Optional after G2 MVP freeze; no comparator is enabled in MVP.
+comparators:
+  haproxy: { enabled: false }
+  ipvs: { enabled: false }

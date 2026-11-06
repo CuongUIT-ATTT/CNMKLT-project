@@ -1,0 +1,13 @@
+switch:
+  name: lb
+  device_id: 1
+  grpc_address: 127.0.0.1:50051
+  thrift_port: 9090
+ports:
+  - { number: 1, host: c1, role: client }
+  - { number: 2, host: c2, role: client }
+  - { number: 3, host: c3, role: client }
+  - { number: 4, host: probe, role: probe }
+  - { number: 5, host: s1, role: backend }
+  - { number: 6, host: s2, role: backend }
+  - { number: 7, host: s3, role: backend }

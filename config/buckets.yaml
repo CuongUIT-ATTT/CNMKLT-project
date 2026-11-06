@@ -1,0 +1,6 @@
+num_buckets: 192
+initial_policy: equal
+initial_allocation:
+  s1: 64
+  s2: 64
+  s3: 64

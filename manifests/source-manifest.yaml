@@ -1,0 +1,10 @@
+project: p4-sdn-load-balancer
+mvp_pipeline_source: p4src/load_balancer.p4
+reference_pipeline_source: load_balancer_updated.p4
+runtime_tables:
+  - bucket_to_server
+  - reverse_nat
+  - backend_ips
+  - ipv4_forward_tbl
+compile_time_contract: config/pipeline_contract.yaml
+status_policy: PASS requires executed acceptance criteria and referenced evidence; BLOCKED requires a missing prerequisite; SKIPPED is intentional scope exclusion.

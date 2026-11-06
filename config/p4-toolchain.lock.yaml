@@ -1,0 +1,123 @@
+schema_version: 1
+profile:
+  name: p4-2025-jun-01-experimental-ubuntu-26.04
+  reference_tutorials_commit: 3387e5dc8d74595c04a050bf36b52a54de13b698
+  support_status: experimental
+  rationale: >-
+    The pinned component set is from the p4lang/tutorials Ubuntu 24.04
+    2025-Jun-01 profile. Ubuntu 26.04 is not an upstream-supported target;
+    every component gate must pass without changing these pins.
+paths:
+  root: /opt/p4-lab
+  sources: /opt/p4-lab/src/p4-2025-jun-01
+  builds: /opt/p4-lab/build/p4-2025-jun-01
+  toolchain: /opt/p4-lab/toolchains/p4-2025-jun-01
+  prefix: /opt/p4-lab/toolchains/p4-2025-jun-01/prefix
+  venv: /opt/p4-lab/toolchains/p4-2025-jun-01/venv
+  manifests: /opt/p4-lab/toolchains/p4-2025-jun-01/manifest
+  logs: /opt/p4-lab/logs/p4-2025-jun-01
+  artifacts: /opt/p4-lab/artifacts
+source_repositories:
+  tutorials:
+    url: https://github.com/p4lang/tutorials.git
+    commit: 3387e5dc8d74595c04a050bf36b52a54de13b698
+    purpose: Source of the pinned 2025-Jun-01 reference profile and p4runtime_lib utilities.
+  PI:
+    url: https://github.com/p4lang/PI.git
+    commit: d28b31e4fa05b51f93b9810f5a3ef4a57fbfb8a8
+    purpose: P4Runtime and P4Info protobuf bindings plus PI required by BMv2.
+  behavioral-model:
+    url: https://github.com/p4lang/behavioral-model.git
+    commit: c0ff3aba77a78ed08dfcb8634f0875fa172e18ab
+    purpose: BMv2 simple_switch_grpc.
+  p4c:
+    url: https://github.com/p4lang/p4c.git
+    commit: 45bbb002e86e5dafcbbb61499d122bb9982698c6
+    purpose: p4c-bm2-ss compiler.
+  ptf:
+    url: https://github.com/p4lang/ptf.git
+    commit: e29ef7ec0bd34d4ceef88016383e53238ab5383c
+    purpose: Reference-only tutorial pin; not cloned or installed for G0/G1a.
+python:
+  command: python3
+  required_major_minor: "3.14"
+  requirements_file: requirements-p4-toolchain.txt
+  import_policy: >-
+    p4runtime_lib and generated P4Runtime bindings must be installed/copied into
+    the selected venv site-packages. PYTHONPATH must remain unset for all
+    python -I verification.
+  direct_requirements:
+    PyYAML: "6.0.3"
+    requests: "2.32.5"
+    grpcio: "1.85.1"
+    protobuf: "6.33.6"
+    scapy: "2.8.0"
+apt:
+  packages:
+    - autoconf
+    - automake
+    - bison
+    - build-essential
+    - cmake
+    - flex
+    - git
+    - libboost-dev
+    - libboost-filesystem-dev
+    - libboost-graph-dev
+    - libboost-iostreams-dev
+    - libboost-program-options-dev
+    - libboost-regex-dev
+    - libboost-system-dev
+    - libboost-test-dev
+    - libboost-thread-dev
+    - libevent-dev
+    - libffi-dev
+    - libfl-dev
+    - libgc-dev
+    - libgmp-dev
+    - libgrpc++-dev
+    - libgrpc-dev
+    - libgtest-dev
+    - libpcap-dev
+    - libprotobuf-dev
+    - libreadline-dev
+    - libssl-dev
+    - libthrift-dev
+    - libtool
+    - libtool-bin
+    - mininet
+    - ninja-build
+    - pkg-config
+    - protobuf-compiler
+    - protobuf-compiler-grpc
+    - python3-dev
+    - python3-pip
+    - python3-venv
+    - tcpdump
+    - thrift-compiler
+    - valgrind
+build:
+  parallel_jobs: 1
+  pi_configure:
+    - --with-proto
+    - --without-internal-rpc
+    - --without-cli
+    - --without-bmv2
+  bmv2_configure:
+    - --with-pi
+    - --with-thrift
+    - --without-nanomsg
+  p4c_cmake:
+    - -DCMAKE_BUILD_TYPE=Release
+    - -DENABLE_BMV2=ON
+    - -DENABLE_EBPF=OFF
+    - -DENABLE_DPDK=OFF
+    - -DENABLE_GTESTS=OFF
+    - -DENABLE_TEST_TOOLS=OFF
+host_protection:
+  prohibited_operations:
+    - Execute unreviewed upstream installer scripts.
+    - Write outside /opt/p4-lab except an approved APT transaction database/cache change.
+    - Modify SSH, Wi-Fi, firewall, NetworkManager, systemd-networkd, default routes, OVS bridges, or Mininet state.
+    - Run mn -c, ovs-vsctl mutation commands, simple_switch_grpc, or P4Runtime provisioning during installation.
+  linker_policy: No ldconfig or /etc/ld.so.conf.d change; use the generated isolated environment file.

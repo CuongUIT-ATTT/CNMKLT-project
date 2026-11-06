@@ -1,0 +1,30 @@
+# Generated/updated from `make check-env` on 2026-11-06.
+# Re-run this discovery on the intended Ubuntu P4 lab before declaring lab acceptance.
+platform:
+  os: Linux
+  kernel: 7.3.1-1-cachyos
+  architecture: x86_64
+toolchain:
+  p4c: BLOCKED-not-installed
+  bmv2: BLOCKED-simple_switch_grpc-not-installed
+  mininet: BLOCKED-not-installed
+  p4runtime_lib: p4lang/tutorials-compatible-version-required
+runtime:
+  python: 3.14.8
+observability_tools:
+  ip: iproute2-7.3.0
+  ethtool: 7.2
+  tcpdump: BLOCKED-not-installed
+  hping3: BLOCKED-not-installed
+  wrk: BLOCKED-not-installed
+  iperf3: 3.22
+lab:
+  target: simple_switch_grpc
+  grpc_address: 127.0.0.1:50051
+  device_id: 1
+  num_buckets: 192
+  vip: 10.0.0.100
+  vip_port: 80
+  backend_data_port: 8080
+status: BLOCKED-for-P4-BMv2-Mininet-lab
+source_evidence: artifacts/environment.json

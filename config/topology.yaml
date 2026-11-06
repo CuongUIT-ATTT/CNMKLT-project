@@ -1,0 +1,7 @@
+topology:
+  target: bmv2-simple_switch_grpc
+  vlan: false
+  static_arp_required: true
+  host_to_host_links_forbidden: true
+  extra_default_routes_forbidden: true
+  physical_port_zero_forbidden: true

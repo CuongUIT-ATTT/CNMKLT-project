@@ -1,0 +1,9 @@
+# Exact Python runtime set for config/p4-toolchain.lock.yaml.
+# These pins target the selected Ubuntu 26.04 Python 3.14 virtual environment.
+# `tools/verify_p4_toolchain.py` records the resolved distributions and then
+# proves imports with `python -I`, without PYTHONPATH.
+PyYAML==6.0.3
+requests==2.32.5
+grpcio==1.85.1
+protobuf==6.33.6
+scapy==2.8.0

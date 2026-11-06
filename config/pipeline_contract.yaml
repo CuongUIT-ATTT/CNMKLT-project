@@ -1,0 +1,14 @@
+# Validation-only copy of immutable P4 compile-time constants.
+# Runtime YAML must never override these values.
+pipeline:
+  vip: 10.0.0.100
+  vip_port: 80
+  backend_data_port: 8080
+  num_buckets: 192
+  expected_tables:
+    - bucket_to_server
+    - reverse_nat
+    - backend_ips
+    - ipv4_forward_tbl
+  forbidden_tables:
+    - backend_sources

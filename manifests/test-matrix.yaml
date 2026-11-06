@@ -1,0 +1,81 @@
+phases:
+  G0:
+    - id: G0-CONFIG-001
+      name: Runtime configuration consistency
+      command: make validate-config
+      acceptance: All addresses, MACs, ports, backend mappings and 192-bucket allocation match the immutable pipeline contract.
+      status: pass
+      evidence: artifacts/g0-result.json
+    - id: G0-SOURCE-001
+      name: Static P4 declaration consistency
+      command: make static-contract
+      acceptance: Source declares the expected immutable constants and exactly the MVP table names without forbidden identifiers.
+      status: pass
+      evidence: artifacts/g0-result.json
+    - id: G0-P4INFO-001
+      name: Compiler-produced P4Info contract
+      command: make compile-p4 && python3 -I -m pytest tests/contract
+      acceptance: Actual p4c output exposes exactly the four P4Runtime table contracts.
+      status: blocked
+      last_executed_at: 2026-11-06T14:33:05Z
+      blocked_when: p4c-bm2-ss or P4Runtime protobuf bindings unavailable
+      evidence: artifacts/g0-result.json
+    - id: G0-ENV-001
+      name: Environment discovery
+      command: make check-env
+      acceptance: Versioned tool availability report is stored under artifacts/.
+      status: blocked
+      blocked_when: Required P4/BMv2/Mininet/tcpdump toolchain, Python dependencies, or root/network namespace capability unavailable
+      evidence: artifacts/environment.json
+  G1a:
+    - id: G1A-TOPO-001
+      name: Offline fixed-topology invariants
+      command: make test
+      acceptance: Fixed BMv2 ports 1–7, unique address identities, logical VIP MAC, no VLAN and no port 0 are enforced from config.
+      status: pass
+      evidence: artifacts/g1a-result.json
+    - id: G1A-HOST-001
+      name: Offline host setup and static ARP
+      command: make test
+      acceptance: Each host plan configures only its own interface, removes default routing, disables checksum offload and creates static neighbours.
+      status: pass
+      evidence: artifacts/g1a-result.json
+    - id: G1A-SVC-001
+      name: Offline backend readiness behavior
+      command: make test
+      acceptance: Data responds with backend identity; health returns 200 only for a responsive data process and 503 on connection failure, timeout or malformed HTTP.
+      status: pass
+      evidence: artifacts/g1a-result.json
+    - id: G1A-CLEANUP-001
+      name: Offline service and switch cleanup
+      command: make test
+      acceptance: Service scripts are operational and cleanup/switch stop tolerate an already-stopped target.
+      status: pass
+      evidence: artifacts/g1a-result.json
+    - id: G1A-LAB-ENV-001
+      name: Ubuntu P4 VM environment and privilege preflight
+      command: make check-env
+      acceptance: Runtime discovery captures required tool and binding versions, and the disposable namespace probe reports usable privilege without altering the expected environment lock.
+      status: blocked
+      blocked_when: Required P4/BMv2/Mininet/tcpdump toolchain, Python dependencies, or root/network namespace capability unavailable
+      evidence: artifacts/environment.json
+    - id: G1A-LAB-RUNTIME-001
+      name: No-bypass topology and backend-local health acceptance
+      command: sudo python3 -I tools/run_g1a_runtime_acceptance.py --pipeline-json build/load_balancer.json
+      acceptance: Fresh sole-owner BMv2 instance uses compiled MVP JSON; lb port map, host configuration, static neighbours, health 200/503/200 lifecycle, bounded pcaps, and cleanup are evidenced.
+      status: blocked
+      blocked_when: Compiler-generated pipeline JSON, p4c-bm2-ss, simple_switch_grpc, mn, tcpdump, or root network capability unavailable
+      evidence: artifacts/g1a-runtime/result.json
+    - id: G1A-UNPROVISIONED-DROP
+      name: Unprovisioned forwarding baseline
+      command: sudo python3 -I tools/run_g1a_runtime_acceptance.py --pipeline-json build/load_balancer.json
+      acceptance: With no table provisioning, the bounded capture records probe ingress on lb-eth1 and no matching egress on lb-eth5, lb-eth6, or lb-eth7. This is not a NAT test.
+      status: blocked
+      blocked_when: Runtime prerequisites unavailable
+      evidence: artifacts/g1a-runtime/result.json
+    - id: G1A-G1B-DEFERRED-001
+      name: NAT and controller scope
+      command: not run in G1a
+      acceptance: P4Runtime provisioning, DNAT/SNAT, reverse NAT, and controller behavior remain absent.
+      status: skipped
+      evidence: artifacts/g1a-result.json

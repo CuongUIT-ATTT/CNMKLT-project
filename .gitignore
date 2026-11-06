@@ -1,0 +1,17 @@
+# Generated P4 artifacts and experimental evidence
+build/
+artifacts/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+coverage.xml
+htmlcov/
+
+# Lab runtime files
+*.pcap
+*.pid
+*.sock
+*.log

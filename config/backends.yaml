@@ -1,0 +1,9 @@
+service:
+  vip: 10.0.0.100
+  vip_port: 80
+  backend_data_port: 8080
+  health_port: 80
+backends:
+  - { name: s1, dip: 10.0.0.11, mac: "02:00:00:00:00:11", ingress_port: 5, weight: 1 }
+  - { name: s2, dip: 10.0.0.12, mac: "02:00:00:00:00:12", ingress_port: 6, weight: 1 }
+  - { name: s3, dip: 10.0.0.13, mac: "02:00:00:00:00:13", ingress_port: 7, weight: 1 }
