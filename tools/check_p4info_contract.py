@@ -9,26 +9,29 @@ import sys
 EXPECTED = {
     "MyIngress.bucket_to_server": {
         "keys": [("meta.bucket", 32, "EXACT")],
-        "actions": {"MyIngress.set_server": [("dip", 32), ("dmac", 48), ("port", 9)]},
+        "actions": {
+            "MyIngress.set_server": [("dip", 32), ("dmac", 48), ("port", 9)],
+            "MyIngress.drop_default": [],
+        },
         "size": 256,
     },
     "MyIngress.reverse_nat": {
         "keys": [
-            ("standard_metadata.ingress_port", 9, "EXACT"),
+            ("std.ingress_port", 9, "EXACT"),
             ("hdr.ipv4.srcAddr", 32, "EXACT"),
             ("hdr.tcp.srcPort", 16, "EXACT"),
         ],
-        "actions": {"MyIngress.restore_vip": [("vip_mac", 48)]},
+        "actions": {"MyIngress.restore_vip": [("vip_mac", 48)], "NoAction": []},
         "size": 16,
     },
     "MyIngress.backend_ips": {
         "keys": [("hdr.ipv4.dstAddr", 32, "EXACT")],
-        "actions": {"MyIngress.mark_backend_ip": []},
+        "actions": {"MyIngress.mark_backend_ip": [], "NoAction": []},
         "size": 16,
     },
     "MyIngress.ipv4_forward_tbl": {
         "keys": [("hdr.ipv4.dstAddr", 32, "LPM")],
-        "actions": {"MyIngress.forward_ipv4": [("dmac", 48), ("port", 9)]},
+        "actions": {"MyIngress.forward_ipv4": [("dmac", 48), ("port", 9)], "MyIngress.drop_default": []},
         "size": 64,
     },
 }
@@ -71,9 +74,14 @@ def validate(path: Path) -> None:
         for ref in table.action_refs:
             action = actions[ref.id]
             actual_actions[action.preamble.name] = [(param.name, param.bitwidth) for param in action.params]
+        if set(actual_actions) != set(expectation["actions"]):
+            raise ValueError(
+                f"{table_name} action set mismatch: "
+                f"expected {sorted(expectation['actions'])}, got {sorted(actual_actions)}"
+            )
         for action_name, params in expectation["actions"].items():
-            if actual_actions.get(action_name) != params:
-                raise ValueError(f"{table_name} action {action_name} mismatch: {actual_actions.get(action_name)}")
+            if actual_actions[action_name] != params:
+                raise ValueError(f"{table_name} action {action_name} mismatch: {actual_actions[action_name]}")
 
 
 def main() -> int:

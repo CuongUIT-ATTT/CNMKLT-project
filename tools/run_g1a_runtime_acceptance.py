@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -23,13 +24,27 @@ import time
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIR = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from topology.config import HostSpec, load_lab_config
-from topology.host_setup import cleanup_host, configure_host, interface_name, no_bypass_checks
+from topology.host_setup import cleanup_host, configure_host, interface_name
 from topology.mininet_topology import build_network, expected_interface_pairs
-from topology.switch_launcher import SwitchProcess, launch_switch, stop_switch
+from topology.switch_launcher import SwitchProcess, launch_switch, stop_switch, validate_switch_command
+from tools.g1a_safety import (
+    audit,
+    compare_ovs_baseline,
+    consume_fresh_preflight,
+    effective_capabilities,
+    project_path,
+    runtime_python_evidence,
+    safe_artifact_path,
+    sha256_file,
+    write_json,
+)
 
 DEFAULT_CAPTURE_SECONDS = 3.0
 SERVICE_TIMEOUT_SECONDS = 8.0
@@ -105,9 +120,17 @@ def assert_fresh_switch_state(config: Any, pipeline_json: Path) -> dict[str, Any
     return result
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _strip_ansi(text: str) -> str:
+    """Remove ANSI SGR escape sequences emitted by Mininet host shells."""
+    return _ANSI_RE.sub("", text)
+
+
 def assert_host_runtime(host: Any, spec: HostSpec, config: Any) -> None:
     device = interface_name(spec)
-    links = host.cmd("ip -o link show")
+    links = _strip_ansi(host.cmd("ip -o link show"))
     names = {
         line.split(":", 2)[1].strip().split("@", 1)[0]
         for line in links.splitlines()
@@ -116,8 +139,11 @@ def assert_host_runtime(host: Any, spec: HostSpec, config: Any) -> None:
     if names != {"lo", device}:
         raise AcceptanceFailure(f"{spec.name} has unexpected interfaces: {sorted(names)}")
     addresses = host.cmd(f"ip -o addr show dev {device}")
-    if f"inet {spec.ip}/" not in addresses:
-        raise AcceptanceFailure(f"{spec.name} lacks configured address {spec.ip}")
+    if f"inet {spec.ip}/" not in _strip_ansi(addresses):
+        raise AcceptanceFailure(
+            f"{spec.name} lacks configured address {spec.ip} on {device}: "
+            f"ip -o addr show dev {device} returned {addresses!r}"
+        )
     routes = host.cmd("ip route show")
     if any(line.startswith("default ") for line in routes.splitlines()):
         raise AcceptanceFailure(f"{spec.name} has an unexpected default route: {routes}")
@@ -128,9 +154,10 @@ def assert_host_runtime(host: Any, spec: HostSpec, config: Any) -> None:
     expected_neighbours = [(config.vip_ip, config.vip_mac)] + [
         (peer.ip, peer.mac) for peer in config.hosts if peer.name != spec.name
     ]
+    normalized_neighbours = _strip_ansi(neighbours)
     for ip, mac in expected_neighbours:
         expected = f"{ip} dev {device} lladdr {mac} PERMANENT"
-        if expected not in neighbours:
+        if expected not in normalized_neighbours:
             raise AcceptanceFailure(f"{spec.name} static neighbour mismatch: expected {expected!r}, got {neighbours!r}")
     offload = host.cmd(f"ethtool -k {device}")
     for feature in ("tx-checksumming: off", "rx-checksumming: off", "generic-segmentation-offload: off", "generic-receive-offload: off"):
@@ -139,15 +166,16 @@ def assert_host_runtime(host: Any, spec: HostSpec, config: Any) -> None:
 
 
 def write_host_dump(host: Any, spec: HostSpec, artifact_dir: Path) -> Path:
+    """Preserve raw host-namespace diagnostics, including validator input."""
     device = interface_name(spec)
     commands = {
         "link": "ip -o link show",
         "address": "ip -o addr show",
+        "address_device": f"ip -o addr show dev {device}",
         "route": "ip route show",
         "neighbour": "ip neigh show",
         "bridge": "bridge link show 2>&1 || true",
         "offload": f"ethtool -k {device}",
-        "no_bypass": "\n".join(no_bypass_checks(host, spec)),
     }
     dump = [f"host={spec.name}", f"interface={device}"]
     for name, command in commands.items():
@@ -156,6 +184,19 @@ def write_host_dump(host: Any, spec: HostSpec, artifact_dir: Path) -> Path:
     path = artifact_dir / f"{spec.name}-network.txt"
     path.write_text("\n".join(dump) + "\n", encoding="utf-8")
     return path
+
+
+def configure_and_validate_hosts(network: Any, config: Any, artifact_dir: Path, result: dict[str, Any]) -> dict[str, str]:
+    """Keep every host dump discoverable even if a later validation fails."""
+    host_dumps: dict[str, str] = {}
+    result["host_dumps"] = host_dumps
+    for spec in config.hosts:
+        host = network.get(spec.name)
+        configure_host(host, config, spec)
+        dump_path = write_host_dump(host, spec, artifact_dir)
+        host_dumps[spec.name] = str(dump_path)
+        assert_host_runtime(host, spec, config)
+    return host_dumps
 
 
 def assert_topology(network: Any, switch: Any, config: Any, artifact_dir: Path) -> dict[str, Any]:
@@ -355,23 +396,42 @@ def verify_cleanup(
 def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.capture_seconds <= 0 or args.capture_seconds > 30:
         raise ValueError("capture duration must be greater than zero and no more than 30 seconds")
-    if os.geteuid() != 0:
-        raise RuntimeError("BLOCKED: G1a runtime acceptance requires root/CAP_NET_ADMIN")
-    if not args.pipeline_json.exists():
-        raise RuntimeError(f"BLOCKED: compiled BMv2 JSON is missing: {args.pipeline_json}")
+    if not args.operator_approved_runtime:
+        raise RuntimeError("BLOCKED: --operator-approved-runtime is required")
+    capabilities = effective_capabilities()
+    if capabilities["euid"] != 0 or not capabilities["cap_net_admin"]:
+        raise RuntimeError("BLOCKED: G1a runtime acceptance requires root and CAP_NET_ADMIN")
     if shutil.which("tcpdump") is None or shutil.which("curl") is None:
         raise RuntimeError("BLOCKED: tcpdump and curl are required for G1a runtime acceptance")
 
+    interpreter = runtime_python_evidence()
+    if interpreter["status"] != "PASS":
+        raise RuntimeError(f"BLOCKED: selected isolated interpreter cannot satisfy the Mininet import contract: {interpreter}")
     config = load_lab_config()
-    artifact_dir = args.artifact_dir.resolve()
+    pipeline_json = project_path(args.pipeline_json, require_regular=True)
+    artifact_dir = project_path(args.artifact_dir, artifact=True)
     artifact_dir.mkdir(parents=True, exist_ok=True)
+    preflight = consume_fresh_preflight(args.preflight, config, pipeline_json)
+    # Revalidate immediately before any topology mutation.  A passing earlier
+    # record alone is never sufficient to create the lab.
+    fresh_audit = audit(config, pipeline_json, privileged=True)
+    if fresh_audit["status"] != "PASS":
+        raise RuntimeError(f"BLOCKED: fresh collision revalidation is {fresh_audit['status']}")
+    fresh_ovs = compare_ovs_baseline(preflight["ovs_baseline"], fresh_audit["ovs_baseline"])
+    if fresh_ovs["status"] != "PASS":
+        raise RuntimeError(f"BLOCKED: OVS baseline changed before topology creation: {fresh_ovs}")
     result: dict[str, Any] = {
         "phase": "G1a-runtime",
+        "run_id": preflight["run_id"],
         "started_at": utc_now(),
         "status": "FAIL",
         "scope_boundary": "No P4Runtime table writes, simple_switch_CLI provisioning, NAT, controller, bucket, or backend-delivery test is performed.",
+        "operator_approved_runtime": True,
+        "runtime_python": interpreter,
+        "preflight": {"artifact_path": preflight["artifact_path"], "artifact_sha256": preflight["artifact_sha256"], "run_id": preflight["run_id"]},
+        "fresh_revalidation": fresh_audit,
         "cases": [],
-        "fresh_switch": assert_fresh_switch_state(config, args.pipeline_json),
+        "fresh_switch": assert_fresh_switch_state(config, pipeline_json),
     }
     network = None
     switch_process: SwitchProcess | None = None
@@ -386,7 +446,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         topology = assert_topology(network, switch, config, artifact_dir)
         result["cases"].append({"id": "G1A-LAB-TOPOLOGY", "status": "PASS", "evidence": topology})
 
-        switch_process = launch_switch(config, args.pipeline_json.resolve(), expected_interface_pairs(config), artifact_dir / "bmv2.log")
+        switch_process = launch_switch(config, pipeline_json, expected_interface_pairs(config), artifact_dir / "bmv2.log")
         time.sleep(0.5)
         if switch_process.process.poll() is not None:
             raise AcceptanceFailure("simple_switch_grpc exited during startup")
@@ -396,15 +456,17 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "command": list(switch_process.command),
             "metadata": str((artifact_dir / "bmv2.json")),
         }
-        if str(args.pipeline_json.resolve()) != switch_process.command[-1]:
-            raise AcceptanceFailure("BMv2 command does not reference the requested compiled JSON")
+        try:
+            validate_switch_command(
+                switch_process.command,
+                config,
+                pipeline_json,
+                expected_interface_pairs(config),
+            )
+        except ValueError as error:
+            raise AcceptanceFailure(str(error)) from error
 
-        host_dumps: dict[str, str] = {}
-        for spec in config.hosts:
-            host = network.get(spec.name)
-            configure_host(host, config, spec)
-            assert_host_runtime(host, spec, config)
-            host_dumps[spec.name] = str(write_host_dump(host, spec, artifact_dir))
+        host_dumps = configure_and_validate_hosts(network, config, artifact_dir, result)
         result["cases"].append({"id": "G1A-LAB-HOST-CONFIG", "status": "PASS", "evidence": host_dumps})
 
         cycles = {}
@@ -459,6 +521,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             except Exception as error:  # pragma: no cover - target cleanup
                 cleanup_errors.append(f"Mininet cleanup: {error}")
         result["cleanup"] = verify_cleanup(interface_names, switch_pid, capture_pids, service_pids, cleanup_errors)
+        post_audit = audit(config, pipeline_json, privileged=True)
+        result["post_cleanup_audit"] = post_audit
+        ovs_comparison = compare_ovs_baseline(preflight["ovs_baseline"], post_audit.get("ovs_baseline", {}))
+        result["protected_ovs_comparison"] = ovs_comparison
+        if ovs_comparison["status"] != "PASS":
+            cleanup_errors.append("protected OVS baseline changed or could not be compared after cleanup")
         result["finished_at"] = utc_now()
         if cleanup_errors:
             result["status"] = "FAIL"
@@ -469,9 +537,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline-json", type=Path, default=ROOT / "build" / "load_balancer.json")
     parser.add_argument("--artifact-dir", type=Path, default=ROOT / "artifacts" / "g1a-runtime")
+    parser.add_argument("--preflight", type=Path, required=True)
+    parser.add_argument("--operator-approved-runtime", action="store_true")
     parser.add_argument("--capture-seconds", type=float, default=DEFAULT_CAPTURE_SECONDS)
     args = parser.parse_args()
-    result_path = args.artifact_dir / "result.json"
+    try:
+        result_path = safe_artifact_path(project_path(args.artifact_dir, artifact=True) / "result.json")
+    except ValueError as error:
+        print(f"FAIL: unsafe artifact path: {error}", file=sys.stderr)
+        return 1
     try:
         result = run(args)
     except RuntimeError as error:
@@ -479,9 +553,9 @@ def main() -> int:
         result = {"phase": "G1a-runtime", "status": status, "started_at": utc_now(), "finished_at": utc_now(), "error": str(error)}
     except Exception as error:
         result = {"phase": "G1a-runtime", "status": "FAIL", "started_at": utc_now(), "finished_at": utc_now(), "error": f"{type(error).__name__}: {error}"}
-    args.artifact_dir.mkdir(parents=True, exist_ok=True)
-    result_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    result_path, result_digest = write_json(result_path, result)
     print(f"Wrote {result_path}")
+    print(f"artifact_sha256={result_digest}")
     print(f"G1a runtime status: {result['status']}")
     return {"PASS": 0, "BLOCKED": 2, "FAIL": 1}.get(result["status"], 1)
 

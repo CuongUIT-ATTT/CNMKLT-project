@@ -27,24 +27,57 @@ def require_bmv2() -> str:
     return executable
 
 
+def validate_switch_command(
+    command: Iterable[str],
+    config: LabConfig,
+    pipeline_json: Path,
+    interfaces: Iterable[tuple[int, str]],
+) -> None:
+    """Require the pinned BMv2 general/target argument boundary exactly."""
+    pipeline = str(pipeline_json.resolve())
+    expected = [
+        "--device-id",
+        str(config.device_id),
+        "--thrift-port",
+        str(config.thrift_port),
+    ]
+    for port, interface in interfaces:
+        expected.extend(["-i", f"{port}@{interface}"])
+    expected.extend([pipeline, "--", "--grpc-server-addr", config.grpc_address])
+    actual = list(command)
+    if (
+        not actual
+        or not Path(actual[0]).is_absolute()
+        or Path(actual[0]).name != "simple_switch_grpc"
+        or actual[1:] != expected
+    ):
+        raise ValueError(
+            "invalid BMv2 argv: expected an absolute simple_switch_grpc executable, "
+            "configured general options and interfaces, the absolute pipeline JSON, "
+            "one '--' separator, then the configured gRPC address"
+        )
+
+
 def build_switch_command(
     config: LabConfig,
     pipeline_json: Path,
     interfaces: Iterable[tuple[int, str]],
 ) -> list[str]:
     executable = require_bmv2()
+    interface_pairs = list(interfaces)
     command = [
         executable,
         "--device-id",
         str(config.device_id),
-        "--grpc-server-addr",
-        config.grpc_address,
         "--thrift-port",
         str(config.thrift_port),
     ]
-    for port, interface in interfaces:
+    for port, interface in interface_pairs:
         command.extend(["-i", f"{port}@{interface}"])
-    command.append(str(pipeline_json))
+    # The positional JSON stays with BMv2 options; the gRPC frontend parses
+    # its target-specific options only after the separator.
+    command.extend([str(pipeline_json.resolve()), "--", "--grpc-server-addr", config.grpc_address])
+    validate_switch_command(command, config, pipeline_json, interface_pairs)
     return command
 
 

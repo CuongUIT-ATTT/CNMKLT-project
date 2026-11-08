@@ -82,6 +82,8 @@ struct headers {
 struct metadata {
     bit<32> bucket;
     bit<1> rewritten;
+    bit<1> forward_ipv4;
+    bit<1> check_backend_ip;
 }
 
 parser MyParser(packet_in packet, out headers hdr,
@@ -202,7 +204,7 @@ control MyIngress(inout headers hdr, inout metadata meta,
     /* Direct server access on the reserved service port is forbidden.
      * Only VIP DNAT can reach backend:8080; health checks use backend:80.
      */
-    action mark_backend_ip() { }
+    action mark_backend_ip() { meta.check_backend_ip = 1w1; }
     table backend_ips {
         key = { hdr.ipv4.dstAddr: exact; }
         actions = { mark_backend_ip; NoAction; }
@@ -212,6 +214,8 @@ control MyIngress(inout headers hdr, inout metadata meta,
 
     apply {
         meta.rewritten = 0;
+        meta.forward_ipv4 = 0;
+        meta.check_backend_ip = 0;
         if (std.parser_error != error.NoError) {
             drop_reason(DROP_PARSER);
         } else if (std.checksum_error == 1w1) {
@@ -227,17 +231,16 @@ control MyIngress(inout headers hdr, inout metadata meta,
                    || (bit<32>)hdr.ipv4.totalLen + 32w14 > std.packet_length) {
             drop_reason(DROP_MALFORMED);
         } else if (hdr.ipv4.protocol == PROTO_ICMP) {
-            if (ipv4_forward_tbl.apply().hit) {
-                hdr.ipv4.ttl = hdr.ipv4.ttl - 8w1;
-            } else {
-                drop_reason(DROP_NO_ROUTE);
-            }
+            meta.forward_ipv4 = 1w1;
         } else if (hdr.ipv4.protocol == PROTO_TCP) {
             if (!hdr.tcp.isValid() || hdr.ipv4.totalLen < 16w40
                 || hdr.tcp.dataOffset < 4w5
                 || (bit<16>)hdr.tcp.dataOffset * 16w4 > hdr.ipv4.totalLen - 16w20) {
                 drop_reason(DROP_MALFORMED);
             } else {
+                /* Each P4Runtime table is applied at one control-flow site. This
+                 * keeps the BMv2 target's table-to-successor graph unambiguous. */
+                backend_ips.apply();
                 if (hdr.ipv4.dstAddr == VIP) {
                     if (hdr.tcp.dstPort != VIP_PORT) {
                         drop_reason(DROP_VIP_PORT);
@@ -253,41 +256,28 @@ control MyIngress(inout headers hdr, inout metadata meta,
                         }
                     }
                 } else {
-                    /* SNAT first, or block direct VIP-service ingress. */
-                    if (hdr.tcp.srcPort == BACKEND_DATA_PORT) {
-                        /* reverse_nat is exact on ingress port, DIP and TCP port. */
-                        if (reverse_nat.apply().hit) {
-                            if (ipv4_forward_tbl.apply().hit) {
-                                hdr.ipv4.ttl = hdr.ipv4.ttl - 8w1;
-                            } else {
-                                drop_reason(DROP_NO_ROUTE);
-                            }
-                        } else {
-                            /* Packets from non-backends with source port 8080
-                             * are NOT SNATed. They follow ordinary forwarding. */
-                            if (hdr.tcp.dstPort == BACKEND_DATA_PORT
-                                && backend_ips.apply().hit) {
-                                drop_reason(DROP_DIRECT_BACKEND);
-                            } else if (ipv4_forward_tbl.apply().hit) {
-                                hdr.ipv4.ttl = hdr.ipv4.ttl - 8w1;
-                            } else {
-                                drop_reason(DROP_NO_ROUTE);
-                            }
-                        }
+                    /* The exact reverse-NAT entry can only match a backend's
+                     * ingress port, DIP, and source TCP port 8080. */
+                    if (reverse_nat.apply().hit) {
+                        meta.forward_ipv4 = 1w1;
+                    } else if (hdr.tcp.dstPort == BACKEND_DATA_PORT
+                               && meta.check_backend_ip == 1w1) {
+                        drop_reason(DROP_DIRECT_BACKEND);
                     } else {
-                        if (hdr.tcp.dstPort == BACKEND_DATA_PORT
-                            && backend_ips.apply().hit) {
-                            drop_reason(DROP_DIRECT_BACKEND);
-                        } else if (ipv4_forward_tbl.apply().hit) {
-                            hdr.ipv4.ttl = hdr.ipv4.ttl - 8w1;
-                        } else {
-                            drop_reason(DROP_NO_ROUTE);
-                        }
+                        meta.forward_ipv4 = 1w1;
                     }
                 }
             }
         } else {
             drop_reason(DROP_UNSUPPORTED);
+        }
+
+        if (meta.forward_ipv4 == 1w1) {
+            if (ipv4_forward_tbl.apply().hit) {
+                hdr.ipv4.ttl = hdr.ipv4.ttl - 8w1;
+            } else {
+                drop_reason(DROP_NO_ROUTE);
+            }
         }
     }
 }

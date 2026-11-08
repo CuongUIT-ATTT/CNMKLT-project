@@ -26,12 +26,16 @@ BMV2_URL=https://github.com/p4lang/behavioral-model.git
 BMV2_COMMIT=c0ff3aba77a78ed08dfcb8634f0875fa172e18ab
 P4C_URL=https://github.com/p4lang/p4c.git
 P4C_COMMIT=45bbb002e86e5dafcbbb61499d122bb9982698c6
+BMV2_BOOST_COMPAT_PATCH=patches/behavioral-model/0001-remove-libboost_system-linkage.patch
+BMV2_BOOST_COMPAT_PATCH_SHA256=a8cd845ac77189c325261c4f6d1a3a360dd3111bae51f3ff4b454728e5223d74
+BMV2_BOOST_COMPAT_BASE_COMMIT=c0ff3aba77a78ed08dfcb8634f0875fa172e18ab
+PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 APT_PACKAGES=(
   autoconf automake bison build-essential cmake flex git
   libboost-dev libboost-filesystem-dev libboost-graph-dev libboost-iostreams-dev
-  libboost-program-options-dev libboost-regex-dev libboost-system-dev
-  libboost-test-dev libboost-thread-dev libevent-dev libffi-dev libfl-dev
+  libboost-program-options-dev libboost-regex-dev libboost-test-dev
+  libboost-thread-dev libevent-dev libffi-dev libfl-dev
   libgc-dev libgmp-dev libgrpc++-dev libgrpc-dev libgtest-dev libpcap-dev
   libprotobuf-dev libreadline-dev libssl-dev libthrift-dev libtool libtool-bin
   mininet ninja-build pkg-config protobuf-compiler protobuf-compiler-grpc
@@ -47,7 +51,8 @@ usage() {
   cat <<'EOF'
 Usage:
   tools/bootstrap_ubuntu_p4_toolchain.sh --apt-simulate [--report-dir DIR]
-  tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd [--candidate NAME | --probe-package NAME] --report-dir DIR
+  tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd [--candidate NAME | --probe-package NAME] [--constraint-profile core-systemd|all-protected] --report-dir DIR
+  tools/bootstrap_ubuntu_p4_toolchain.sh --repair-venv-system-site-packages
   tools/bootstrap_ubuntu_p4_toolchain.sh --bootstrap --approve-install
 
 --apt-simulate is read-only: it records apt-get -s output and rejects removals
@@ -55,6 +60,10 @@ or transactions that install/upgrade protected SSH/network/OVS packages.
 --apt-investigate-systemd is read-only: it records installed/candidate package
 metadata and runs only apt-get -s candidate/probe simulations. It never changes
 APT sources, pins, package state, caches, or protected-package policy.
+--repair-venv-system-site-packages changes only the selected venv's single
+include-system-site-packages value from false to true. It never recreates the
+venv, invokes pip, installs packages, or runs a build. A validated backup and
+manifest record provide rollback instructions.
 --bootstrap is intentionally refused unless --approve-install is present. It
 runs the reviewed APT transaction and builds into /opt/p4-lab only.
 EOF
@@ -65,6 +74,7 @@ REPORT_DIR=
 APPROVED=0
 INVESTIGATION_CANDIDATE=
 INVESTIGATION_PROBE=
+INVESTIGATION_CONSTRAINT_PROFILE=
 
 utc_now() { date -u +%Y%m%dT%H%M%SZ; }
 log() { printf '[%s] %s\n' "$(utc_now)" "$*"; }
@@ -118,11 +128,53 @@ export PATH=$PREFIX/bin:$VENV/bin:"\${PATH}"
 export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig:"\${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH=$PREFIX/lib:$PREFIX/lib64:"\${LD_LIBRARY_PATH:-}"
 export CMAKE_PREFIX_PATH=$PREFIX:"\${CMAKE_PREFIX_PATH:-}"
-# Deliberately unset: Python -I ignores PYTHONPATH, and all required Python
-# modules are installed in this selected virtual environment instead.
+# Deliberately unset: Python -I ignores PYTHONPATH. Pinned Python/P4Runtime
+# modules remain venv-owned; Ubuntu's Mininet is visible only through the
+# documented include-system-site-packages compatibility exception.
 unset PYTHONPATH
 EOF
   chmod 0640 "$TOOLCHAIN_ROOT/env.sh"
+}
+
+repair_venv_system_site_packages() {
+  local requested_action=${1:-}
+  local expected_venv cfg value count key_count backup temporary action
+  expected_venv="$ROOT/toolchains/$PROFILE/venv"
+  [[ $VENV == "$expected_venv" ]] || die "refusing to repair an unselected venv: $VENV"
+  cfg="$VENV/pyvenv.cfg"
+  [[ -f $cfg && ! -L $cfg ]] || die "selected venv configuration is missing or unsafe: $cfg"
+  # Python venvs conventionally make bin/python a symlink to bin/python3; only
+  # require that the selected venv entrypoint is executable.  The exact VENV
+  # path and non-symlinked configuration file above remain authoritative.
+  [[ -x $VENV/bin/python ]] || die "selected venv interpreter is missing or unsafe: $VENV/bin/python"
+  key_count=$(grep -Ec '^[[:space:]]*include-system-site-packages[[:space:]]*=' "$cfg" || true)
+  count=$(grep -Ec '^[[:space:]]*include-system-site-packages[[:space:]]*=[[:space:]]*(true|false)[[:space:]]*$' "$cfg" || true)
+  [[ $key_count == 1 && $count == 1 ]] || die "selected venv configuration must contain exactly one well-formed include-system-site-packages setting"
+  value=$(grep -E '^[[:space:]]*include-system-site-packages[[:space:]]*=[[:space:]]*(true|false)[[:space:]]*$' "$cfg" | sed -E 's/^[[:space:]]*include-system-site-packages[[:space:]]*=[[:space:]]*(true|false)[[:space:]]*$/\1/')
+  case "$value" in
+    true) action=${requested_action:-already-true} ;;
+    false)
+      backup="$cfg.before-system-site-packages-$(utc_now)"
+      cp --preserve=mode "$cfg" "$backup"
+      temporary=$(mktemp "$VENV/.pyvenv.cfg.XXXXXX")
+      awk '{ if ($0 ~ /^[[:space:]]*include-system-site-packages[[:space:]]*=[[:space:]]*false[[:space:]]*$/) print "include-system-site-packages = true"; else print }' "$cfg" > "$temporary"
+      chmod --reference="$cfg" "$temporary"
+      mv -f "$temporary" "$cfg"
+      action=repair-false-to-true
+      ;;
+    *) die "selected venv configuration has an unsupported include-system-site-packages value" ;;
+  esac
+  mkdir -p "$MANIFEST_DIR"
+  {
+    printf 'venv=%s\n' "$VENV"
+    printf 'action=%s\n' "$action"
+    printf 'previous_value=%s\n' "$value"
+    printf 'current_value=true\n'
+    printf 'python_isolated_version=%s\n' "$("$VENV/bin/python" -I --version 2>&1)"
+    printf 'recorded_at=%s\n' "$(utc_now)"
+    printf 'rollback=restore the validated backup %s only if compatibility verification fails\n' "${backup:-not-created-already-true}"
+  } > "$MANIFEST_DIR/venv-system-site-packages.txt"
+  log "venv system-site-packages compatibility exception recorded: $action"
 }
 
 write_provenance() {
@@ -209,14 +261,75 @@ build_pi() {
   ) 2>&1 | tee "$LOG_ROOT/PI-build.log"
 }
 
+isolated_prefix_flags() {
+  printf '%s\n' "-I$PREFIX/include"
+}
+
+isolated_prefix_library_flags() {
+  local directory
+  for directory in "$PREFIX/lib" "$PREFIX/lib64"; do
+    [[ -d $directory ]] && printf ' -L%s' "$directory"
+  done
+}
+
+has_isolated_pi_library() {
+  local name=$1 directory
+  for directory in "$PREFIX/lib" "$PREFIX/lib64"; do
+    [[ -e $directory/lib${name}.so || -e $directory/lib${name}.a ]] && return 0
+  done
+  return 1
+}
+
+require_isolated_pi_installation() {
+  local header library
+  for header in PI/pi.h PI/target/pi_imp.h PI/p4info.h; do
+    [[ -r $PREFIX/include/$header ]] || \
+      die "PI header is absent from isolated prefix: $PREFIX/include/$header"
+  done
+  for library in pi pifeproto pigrpcserver pip4info; do
+    has_isolated_pi_library "$library" || \
+      die "PI library is absent from isolated prefix: lib${library}.so or lib${library}.a"
+  done
+}
+
+apply_bmv2_boost_compat_patch() {
+  local source=$1 patch="$PROJECT_ROOT/$BMV2_BOOST_COMPAT_PATCH"
+  local patch_log="$LOG_ROOT/behavioral-model-boost-compat.log"
+  local patch_manifest="$MANIFEST_DIR/behavioral-model-boost-compat.txt"
+  [[ $BMV2_BOOST_COMPAT_BASE_COMMIT == "$BMV2_COMMIT" ]] || \
+    die "BMv2 compatibility patch metadata must target pinned commit $BMV2_COMMIT"
+  [[ $(git -C "$source" rev-parse HEAD) == "$BMV2_BOOST_COMPAT_BASE_COMMIT" ]] || \
+    die "BMv2 compatibility patch requires pinned commit $BMV2_BOOST_COMPAT_BASE_COMMIT"
+  [[ -f $patch ]] || die "BMv2 compatibility patch is absent: $patch"
+  [[ $(sha256sum "$patch" | cut -d' ' -f1) == "$BMV2_BOOST_COMPAT_PATCH_SHA256" ]] || \
+    die "BMv2 compatibility patch checksum mismatch: $patch"
+  mkdir -p "$MANIFEST_DIR"
+  {
+    printf 'base_commit=%s\n' "$BMV2_BOOST_COMPAT_BASE_COMMIT"
+    printf 'patch=%s\n' "$BMV2_BOOST_COMPAT_PATCH"
+    printf 'scope=eight Autotools libboost_system linker declarations\n'
+    printf 'sha256=%s\n' "$BMV2_BOOST_COMPAT_PATCH_SHA256"
+    git -C "$source" apply --check "$patch"
+    git -C "$source" apply "$patch"
+    git -C "$source" diff --check
+    git -C "$source" diff --stat
+    git -C "$source" diff --name-only
+  } 2>&1 | tee "$patch_log" | tee "$patch_manifest"
+}
+
 build_bmv2() {
   local source="$SRC_ROOT/behavioral-model"
+  require_isolated_pi_installation
+  apply_bmv2_boost_compat_patch "$source"
   log 'Building BMv2 and simple_switch_grpc against isolated PI'
   (
     cd "$source"
     ./autogen.sh
-    ./configure --prefix="$PREFIX" --with-pi --with-thrift --without-nanomsg \
-      --with-python_prefix="$VENV"
+    CPPFLAGS="$(isolated_prefix_flags)${CPPFLAGS:+ $CPPFLAGS}" \
+    LDFLAGS="$(isolated_prefix_library_flags)${LDFLAGS:+ $LDFLAGS}" \
+    PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+      ./configure --prefix="$PREFIX" --with-pi --with-thrift --without-nanomsg \
+        --with-python_prefix="$VENV"
     make -j"$JOBS"
     make install
   ) 2>&1 | tee "$LOG_ROOT/behavioral-model-build.log"
@@ -320,14 +433,17 @@ main() {
   APPROVED=0
   INVESTIGATION_CANDIDATE=
   INVESTIGATION_PROBE=
+  INVESTIGATION_CONSTRAINT_PROFILE=
   while (($#)); do
     case "$1" in
       --apt-simulate) MODE=simulate ;;
       --apt-investigate-systemd) MODE=investigate ;;
+      --repair-venv-system-site-packages) MODE=repair-venv ;;
       --bootstrap) MODE=bootstrap ;;
       --approve-install) APPROVED=1 ;;
       --candidate) INVESTIGATION_CANDIDATE=${2:?missing candidate name}; shift ;;
       --probe-package) INVESTIGATION_PROBE=${2:?missing probe package}; shift ;;
+      --constraint-profile) INVESTIGATION_CONSTRAINT_PROFILE=${2:?missing constraint profile}; shift ;;
       --report-dir) REPORT_DIR=${2:?missing report directory}; shift ;;
       -h|--help) usage; return 0 ;;
       *) printf 'Unknown argument: %s\n' "$1" >&2; usage >&2; return 64 ;;
@@ -335,11 +451,10 @@ main() {
     shift
   done
   [[ -n ${MODE:-} ]] || { usage >&2; return 64; }
-  if [[ $MODE != investigate && ( -n ${INVESTIGATION_CANDIDATE:-} || -n ${INVESTIGATION_PROBE:-} ) ]]; then
-    die '--candidate and --probe-package are valid only with --apt-investigate-systemd'
+  if [[ $MODE != investigate && ( -n ${INVESTIGATION_CANDIDATE:-} || -n ${INVESTIGATION_PROBE:-} || -n ${INVESTIGATION_CONSTRAINT_PROFILE:-} ) ]]; then
+    die '--candidate, --probe-package, and --constraint-profile are valid only with --apt-investigate-systemd'
   fi
 
-  PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
   case "$MODE" in
     simulate)
       REPORT_DIR=${REPORT_DIR:-"$ARTIFACT_ROOT/apt-simulation-$(utc_now)"}
@@ -349,16 +464,25 @@ main() {
       mkdir -p "$REPORT_DIR"
       simulate_apt "$REPORT_DIR"
       ;;
+    repair-venv)
+      [[ $APPROVED == 0 ]] || die '--approve-install is not valid with --repair-venv-system-site-packages'
+      repair_venv_system_site_packages
+      ;;
     investigate)
       [[ $APPROVED == 0 ]] || die '--approve-install is not valid with --apt-investigate-systemd'
       [[ -n ${REPORT_DIR:-} ]] || die '--apt-investigate-systemd requires --report-dir DIR'
       [[ -z ${INVESTIGATION_CANDIDATE:-} || -z ${INVESTIGATION_PROBE:-} ]] || die '--candidate and --probe-package are mutually exclusive'
+      [[ -z ${INVESTIGATION_CONSTRAINT_PROFILE:-} || -z ${INVESTIGATION_PROBE:-} ]] || die '--constraint-profile and --probe-package are mutually exclusive'
+      if [[ -n ${INVESTIGATION_CONSTRAINT_PROFILE:-} && ${INVESTIGATION_CANDIDATE:-} != revised-source-compatible ]]; then
+        die '--constraint-profile requires --candidate revised-source-compatible'
+      fi
       require_ubuntu_26
       require_p4_mount
       require_capacity
       local investigation=(python3 -I "$PROJECT_ROOT/tools/investigate_ubuntu_apt_dependencies.py" --report-dir "$REPORT_DIR" --root-available-gib "$ROOT_AVAILABLE_GIB" --p4-lab-available-gib "$LAB_AVAILABLE_GIB")
       [[ -z ${INVESTIGATION_CANDIDATE:-} ]] || investigation+=(--candidate "$INVESTIGATION_CANDIDATE")
       [[ -z ${INVESTIGATION_PROBE:-} ]] || investigation+=(--probe-package "$INVESTIGATION_PROBE")
+      [[ -z ${INVESTIGATION_CONSTRAINT_PROFILE:-} ]] || investigation+=(--constraint-profile "$INVESTIGATION_CONSTRAINT_PROFILE")
       "${investigation[@]}"
       ;;
     bootstrap)
@@ -386,7 +510,8 @@ main() {
       export CMAKE_PREFIX_PATH="$PREFIX${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
       unset PYTHONPATH
       write_provenance
-      python3 -m venv "$VENV"
+      python3 -m venv --system-site-packages "$VENV"
+      repair_venv_system_site_packages created-configured
       pip_install_pinned
       clone_pinned tutorials "$TUTORIALS_URL" "$TUTORIALS_COMMIT" 0
       clone_pinned PI "$PI_URL" "$PI_COMMIT" 1

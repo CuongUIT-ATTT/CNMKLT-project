@@ -1,0 +1,10 @@
+# G1b controller policy; immutable P4 constants remain in pipeline_contract.yaml.
+controller:
+  probe_host: probe
+  health_path: /health
+  interval_ms: 500
+  timeout_ms: 300
+  down_threshold: 3
+  up_threshold: 3
+  transition_cooldown_ms: 2000
+  reconcile_retries: 2

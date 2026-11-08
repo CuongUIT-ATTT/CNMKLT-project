@@ -1,40 +1,56 @@
 #!/usr/bin/env python3
-"""Record G0/G1a prerequisites and optional privileged network capability evidence."""
+"""Discover G1a and optional G3 capabilities without changing host state.
+
+The default audit is unprivileged and read-only.  The disposable namespace probe
+is restricted to ``--privileged-preflight`` and is never run by ``make check-env``.
+"""
 from __future__ import annotations
 
 import argparse
 import importlib.util
 import json
-import os
 from pathlib import Path
 import platform
 import shutil
 import subprocess
 import sys
-import time
-from datetime import datetime, timezone
+from typing import Any
 
-TOOLS = {
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from g1a_safety import ROOT, audit, project_path, runtime_python_evidence, safe_artifact_path, sha256_file, write_json
+from topology.config import load_lab_config
+
+COMMON_TOOLS = {
     "python3": ["python3", "--version"],
-    "p4c-bm2-ss": ["p4c-bm2-ss", "--version"],
+    "ip": ["ip", "-Version"],
+    "ss": ["ss", "--version"],
+    "sha256sum": ["sha256sum", "--version"],
+}
+G1A_TOOLS = {
     "simple_switch_grpc": ["simple_switch_grpc", "--version"],
     "mn": ["mn", "--version"],
-    "ip": ["ip", "-Version"],
     "ethtool": ["ethtool", "--version"],
     "tcpdump": ["tcpdump", "--version"],
     "curl": ["curl", "--version"],
     "timeout": ["timeout", "--version"],
-    "ss": ["ss", "--version"],
-    "sha256sum": ["sha256sum", "--version"],
+}
+G3_TOOLS = {
     "wrk": ["wrk", "--version"],
     "hping3": ["hping3", "--version"],
     "iperf3": ["iperf3", "--version"],
 }
-PYTHON_MODULES = {
+G1A_MODULES = {
     "yaml": "PyYAML",
+}
+G1B_MODULES = {
     "grpc": "grpcio",
     "google.protobuf": "protobuf",
-    "scapy": "scapy",
     "p4.config.v1.p4info_pb2": "P4Runtime protobuf bindings",
     "p4runtime_lib": "p4runtime_lib",
 }
@@ -43,17 +59,19 @@ PYTHON_MODULES = {
 def discover(command: list[str]) -> dict[str, object]:
     executable = shutil.which(command[0])
     if executable is None:
-        return {"available": False, "path": None, "version": None, "returncode": None}
+        return {"available": False, "path": None, "version": None, "returncode": None, "stdout": "", "stderr": ""}
     try:
         completed = subprocess.run(command, capture_output=True, text=True, check=False, timeout=10)
     except (OSError, subprocess.TimeoutExpired) as error:
-        return {"available": False, "path": executable, "version": None, "returncode": None, "error": str(error)}
+        return {"available": False, "path": executable, "version": None, "returncode": None, "stdout": "", "stderr": str(error)}
     output = (completed.stdout or completed.stderr).strip().splitlines()
     return {
-        "available": completed.returncode == 0 or bool(output),
+        "available": completed.returncode == 0,
         "path": executable,
-        "version": output[0] if output else f"exit={completed.returncode}",
+        "version": output[0] if output else None,
         "returncode": completed.returncode,
+        "stdout": completed.stdout,
+        "stderr": completed.stderr,
     }
 
 
@@ -67,88 +85,73 @@ def discover_python_module(module: str, distribution: str) -> dict[str, object]:
     return {"available": True, "distribution": distribution, "origin": spec.origin}
 
 
-def run_namespace_probe() -> dict[str, object]:
-    """Create and remove a uniquely named namespace; preserve probe cleanup errors."""
-    result: dict[str, object] = {"requested": True, "euid": os.geteuid()}
-    if os.geteuid() != 0:
-        result.update({"available": False, "classification": "BLOCKED", "reason": "effective UID is not root"})
-        return result
-    ip = shutil.which("ip")
-    if ip is None:
-        result.update({"available": False, "classification": "BLOCKED", "reason": "ip command is unavailable"})
-        return result
-    name = f"p4g1a-probe-{os.getpid()}-{int(time.time() * 1000)}"
-    result["namespace"] = name
-    cleanup_error: str | None = None
-    try:
-        created = subprocess.run([ip, "netns", "add", name], capture_output=True, text=True, check=False, timeout=10)
-        result["create"] = {"returncode": created.returncode, "stderr": created.stderr.strip()}
-        if created.returncode != 0:
-            result.update({"available": False, "classification": "FAIL", "reason": "network namespace creation failed"})
-            return result
-        listed = subprocess.run([ip, "netns", "list"], capture_output=True, text=True, check=False, timeout=10)
-        present = any(line.split(maxsplit=1)[0] == name for line in listed.stdout.splitlines())
-        result["visible_after_create"] = present
-        if not present:
-            result.update({"available": False, "classification": "FAIL", "reason": "created namespace was not discoverable"})
-            return result
-        result.update({"available": True, "classification": "PASS"})
-    except (OSError, subprocess.TimeoutExpired) as error:
-        result.update({"available": False, "classification": "FAIL", "reason": str(error)})
-    finally:
-        deleted = subprocess.run([ip, "netns", "del", name], capture_output=True, text=True, check=False, timeout=10)
-        result["cleanup"] = {"returncode": deleted.returncode, "stderr": deleted.stderr.strip()}
-        if deleted.returncode != 0:
-            cleanup_error = "failed to delete disposable network namespace"
-        if cleanup_error:
-            result["cleanup_error"] = cleanup_error
-            result["available"] = False
-            result["classification"] = "FAIL"
-    return result
+def profile_status(required_tools: dict[str, dict[str, object]], required_modules: dict[str, dict[str, object]], extra_missing: list[str] | None = None) -> dict[str, object]:
+    missing = [name for name, result in required_tools.items() if not result["available"]]
+    missing.extend(name for name, result in required_modules.items() if not result["available"])
+    if extra_missing:
+        missing.extend(extra_missing)
+    return {"status": "BLOCKED" if missing else "PASS", "missing_required": sorted(missing)}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--check-network-namespace", action="store_true")
+    parser.add_argument("--pipeline-json", type=Path, default=ROOT / "build" / "load_balancer.json")
+    parser.add_argument("--privileged-preflight", action="store_true", help="root-only: records OVS baseline and creates/deletes one disposable namespace")
     args = parser.parse_args()
-    tools = {name: discover(command) for name, command in TOOLS.items()}
-    modules = {name: discover_python_module(name, distribution) for name, distribution in PYTHON_MODULES.items()}
-    report: dict[str, object] = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "platform": {
-            "system": platform.system(),
-            "release": platform.release(),
-            "machine": platform.machine(),
-            "python": platform.python_version(),
-            "euid": os.geteuid(),
-        },
+
+    try:
+        output = safe_artifact_path(args.output)
+    except ValueError as error:
+        print(f"FAIL: unsafe output path: {error}", file=sys.stderr)
+        return 1
+
+    all_commands = {**COMMON_TOOLS, **G1A_TOOLS, **G3_TOOLS}
+    tools = {name: discover(command) for name, command in all_commands.items()}
+    modules = {name: discover_python_module(name, distribution) for name, distribution in {**G1A_MODULES, **G1B_MODULES}.items()}
+    runtime_python = runtime_python_evidence()
+    pipeline_missing: list[str] = []
+    pipeline: dict[str, object]
+    try:
+        checked_pipeline = project_path(args.pipeline_json, require_regular=True)
+        pipeline = {"available": True, "path": str(checked_pipeline.relative_to(ROOT)), "sha256": sha256_file(checked_pipeline)}
+    except ValueError as error:
+        pipeline = {"available": False, "reason": str(error)}
+        pipeline_missing.append("compiled BMv2 JSON")
+
+    g1a_tools = {name: tools[name] for name in {**COMMON_TOOLS, **G1A_TOOLS}}
+    g1a_modules = {name: modules[name] for name in G1A_MODULES}
+    g1a = profile_status(
+        g1a_tools,
+        g1a_modules,
+        pipeline_missing + ([] if runtime_python["status"] == "PASS" else ["selected isolated Mininet import contract"]),
+    )
+    g3_missing = [name for name, result in G3_TOOLS.items() if not tools[name]["available"]]
+    g3 = {"status": "READY" if not g3_missing else "OPTIONAL_MISSING", "missing_optional": sorted(g3_missing)}
+
+    report: dict[str, Any] = {
+        "mode": "privileged-preflight" if args.privileged_preflight else "read-only-audit",
+        "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine(), "python": platform.python_version()},
         "tools": tools,
         "python_modules": modules,
+        "runtime_python": runtime_python,
+        "pipeline": pipeline,
+        "profiles": {"g1a": g1a, "g3": g3},
     }
-    if args.check_network_namespace:
-        report["network_namespace_probe"] = run_namespace_probe()
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        config = load_lab_config()
+        report["safety_audit"] = audit(config, args.pipeline_json, privileged=args.privileged_preflight)
+    except (OSError, ValueError) as error:
+        report["safety_audit"] = {"status": "BLOCKED", "reason": str(error)}
 
-    missing_tools = [name for name, value in tools.items() if not value["available"]]
-    missing_modules = [name for name, value in modules.items() if not value["available"]]
-    namespace = report.get("network_namespace_probe")
-    blocked = bool(missing_tools or missing_modules)
-    failed = isinstance(namespace, dict) and namespace.get("classification") == "FAIL"
-    print(f"Wrote {args.output}")
-    if missing_tools:
-        print("BLOCKED tools: " + ", ".join(missing_tools))
-    if missing_modules:
-        print("BLOCKED Python modules: " + ", ".join(missing_modules))
-    if isinstance(namespace, dict):
-        print("Network namespace probe: " + str(namespace.get("classification")))
-    if failed:
-        return 1
-    if blocked or (isinstance(namespace, dict) and namespace.get("classification") == "BLOCKED"):
-        return 2
-    print("PASS: all discovered prerequisites are available")
-    return 0
+    audit_status = report["safety_audit"]["status"]
+    report["status"] = "FAIL" if audit_status == "FAIL" else "BLOCKED" if g1a["status"] == "BLOCKED" or audit_status == "BLOCKED" else "PASS"
+    output, digest = write_json(output, report)
+    print(f"Wrote {output}")
+    print(f"artifact_sha256={digest}")
+    print(f"G1a read-only audit: {report['status']}")
+    print(f"G3 benchmark capability: {g3['status']}")
+    return {"PASS": 0, "BLOCKED": 2, "FAIL": 1}[report["status"]]
 
 
 if __name__ == "__main__":

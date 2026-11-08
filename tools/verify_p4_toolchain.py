@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Read-only gate for the isolated experimental P4 toolchain.
+"""Read-only selected-interpreter verification for the experimental P4 toolchain.
 
-The verifier deliberately runs import probes from the selected virtual
-environment with Python isolated mode. A successful result proves that neither
-PYTHONPATH nor an ambient system package is needed for P4Runtime bindings or
-p4runtime_lib.
+The selected venv deliberately exposes Ubuntu's system site-packages so the
+apt-owned Mininet runtime can be imported under ``python -I``.  This is a
+compatibility exception, not an isolation claim: every pinned dependency and
+P4Runtime asset must still resolve from the selected venv.
 """
 from __future__ import annotations
 
 import argparse
-import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -17,6 +16,7 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
+from typing import Any
 
 EXPECTED_DISTRIBUTIONS = {
     "PyYAML": "6.0.3",
@@ -53,6 +53,97 @@ def command_gate(name: str, executable: str, environment: dict[str, str]) -> dic
     return result
 
 
+def venv_system_site_packages(venv: Path) -> dict[str, object]:
+    config = venv / "pyvenv.cfg"
+    try:
+        lines = config.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        return {"status": "FAIL", "path": str(config), "reason": str(error), "value": None}
+    values = [
+        line.split("=", 1)[1].strip()
+        for line in lines
+        if line.strip().startswith("include-system-site-packages") and "=" in line
+    ]
+    if len(values) != 1 or values[0] not in {"true", "false"}:
+        return {"status": "FAIL", "path": str(config), "reason": "requires exactly one true/false include-system-site-packages setting", "value": None}
+    return {"status": "PASS" if values[0] == "true" else "FAIL", "path": str(config), "value": values[0]}
+
+
+IMPORT_PROBE = r'''
+import importlib.metadata as metadata
+import json
+import site
+import sys
+from pathlib import Path
+
+import grpc
+import google.protobuf
+import requests
+import scapy
+import yaml
+from mininet.cli import CLI
+from mininet.link import TCLink
+from mininet.net import Mininet
+from mininet.node import Host, Switch
+from p4.config.v1 import p4info_pb2
+import p4runtime_lib
+
+venv_root = Path(sys.prefix).resolve()
+venv_sites = [Path(path).resolve() for path in site.getsitepackages() if Path(path).resolve().is_relative_to(venv_root)]
+system_sites = [Path(path).resolve() for path in sys.path if path and Path(path).is_dir() and not Path(path).resolve().is_relative_to(venv_root)]
+
+def origin(module):
+    filename = getattr(module, "__file__", None)
+    if not filename:
+        raise AssertionError(f"module has no file origin: {module.__name__}")
+    return Path(filename).resolve()
+
+def under_any(path, roots):
+    return any(path.is_relative_to(root) for root in roots)
+
+venv_modules = {
+    "yaml": yaml,
+    "requests": requests,
+    "grpc": grpc,
+    "google.protobuf": google.protobuf,
+    "scapy": scapy,
+    "p4.config.v1.p4info_pb2": p4info_pb2,
+    "p4runtime_lib": p4runtime_lib,
+}
+mininet_modules = {
+    "mininet.cli": sys.modules[CLI.__module__],
+    "mininet.link": sys.modules[TCLink.__module__],
+    "mininet.net": sys.modules[Mininet.__module__],
+    "mininet.node": sys.modules[Host.__module__],
+}
+venv_origins = {name: str(origin(module)) for name, module in venv_modules.items()}
+mininet_origins = {name: str(origin(module)) for name, module in mininet_modules.items()}
+assert venv_sites, "selected venv has no site-packages path"
+assert system_sites, "selected interpreter has no non-venv system site path"
+assert all(under_any(Path(path), venv_sites) for path in venv_origins.values()), "pinned or P4Runtime module resolved outside selected venv"
+assert all(under_any(Path(path), system_sites) and not under_any(Path(path), venv_sites) for path in mininet_origins.values()), "Mininet module did not resolve from system site-packages"
+print(json.dumps({
+    "python": {"executable": sys.executable, "version": sys.version},
+    "venv_site_paths": [str(path) for path in venv_sites],
+    "system_site_paths": [str(path) for path in system_sites],
+    "venv_module_origins": venv_origins,
+    "mininet_module_origins": mininet_origins,
+    "distributions": {name: metadata.version(name) for name in ["PyYAML", "requests", "grpcio", "protobuf", "scapy", "mininet"]},
+}, sort_keys=True))
+'''
+
+
+def parse_probe(probe: dict[str, object]) -> dict[str, object] | None:
+    if probe["returncode"] != 0:
+        return None
+    try:
+        return json.loads(str(probe["stdout"]).strip())
+    except json.JSONDecodeError:
+        probe["returncode"] = 1
+        probe["stderr"] = str(probe["stderr"]) + "\nFAIL: invalid selected-interpreter import payload"
+        return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
@@ -77,53 +168,34 @@ def main() -> int:
     environment["PKG_CONFIG_PATH"] = f"{prefix / 'lib' / 'pkgconfig'}:{prefix / 'lib64' / 'pkgconfig'}"
     environment["CMAKE_PREFIX_PATH"] = str(prefix)
 
-    import_probe = run(
-        [
-            str(python),
-            "-I",
-            "-c",
-            (
-                "import importlib.metadata as metadata, json, grpc, google.protobuf, scapy, yaml; "
-                "from p4.config.v1 import p4info_pb2; "
-                "import p4runtime_lib; "
-                "from pathlib import Path; import site; "
-                "site_root=Path(site.getsitepackages()[0]).resolve(); "
-                "assert Path(p4runtime_lib.__file__).resolve().is_relative_to(site_root); "
-                "assert Path(p4info_pb2.__file__).resolve().is_relative_to(site_root); "
-                "print(json.dumps({name: metadata.version(name) for name in "
-                "['PyYAML', 'requests', 'grpcio', 'protobuf', 'scapy']}, sort_keys=True))"
-            ),
-        ],
-        environment,
-    )
-    resolved_versions: dict[str, str | None] = {}
-    if import_probe["returncode"] == 0:
-        try:
-            resolved_versions = json.loads(str(import_probe["stdout"]).strip())
-        except json.JSONDecodeError:
-            import_probe["returncode"] = 1
-            import_probe["stderr"] = str(import_probe["stderr"]) + "\nFAIL: invalid isolated import version payload"
+    bridge = venv_system_site_packages(venv)
+    import_probe = run([str(python), "-I", "-c", IMPORT_PROBE], environment)
+    details = parse_probe(import_probe)
+    resolved_versions = details["distributions"] if details else {}
     distributions = {
         distribution: {"expected": expected, "resolved": resolved_versions.get(distribution)}
         for distribution, expected in EXPECTED_DISTRIBUTIONS.items()
     }
-
     commands = {name: command_gate(name, name, environment) for name in REQUIRED_COMMANDS}
-    statuses = [import_probe["returncode"] == 0]
+    statuses = [bridge["status"] == "PASS", import_probe["returncode"] == 0]
     statuses.extend(item["status"] == "PASS" for item in commands.values())
     statuses.extend(item["resolved"] == item["expected"] for item in distributions.values())
-    report = {
+    report: dict[str, Any] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "profile": profile,
         "root": str(root),
         "prefix": str(prefix),
         "venv": str(venv),
         "python": run([str(python), "-I", "--version"], environment),
+        "system_site_packages": bridge,
         "python_import_gate": import_probe,
+        "import_contract": details,
         "distributions": distributions,
         "commands": commands,
         "environment_policy": {
             "pythonpath": "unset",
+            "isolation_mode": "-I",
+            "system_site_packages": "controlled compatibility exception; origins are enforced",
             "path_prefix": str(prefix / "bin"),
             "library_prefix": str(prefix / "lib"),
         },
@@ -132,7 +204,7 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"Wrote {args.output}")
-    print(f"{report['status']}: isolated toolchain verification")
+    print(f"{report['status']}: selected-interpreter toolchain verification")
     return 0 if report["status"] == "PASS" else 1
 
 

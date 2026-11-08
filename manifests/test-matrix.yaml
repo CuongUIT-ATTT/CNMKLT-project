@@ -23,7 +23,7 @@ phases:
     - id: G0-ENV-001
       name: Environment discovery
       command: make check-env
-      acceptance: Versioned tool availability report is stored under artifacts/.
+      acceptance: Versioned selected-interpreter evidence is stored under artifacts/; Ubuntu G1a readiness additionally requires $PYTHON -I Mininet topology imports from documented system dist-packages and pinned/P4Runtime Python modules from the selected venv.
       status: blocked
       blocked_when: Required P4/BMv2/Mininet/tcpdump toolchain, Python dependencies, or root/network namespace capability unavailable
       evidence: artifacts/environment.json
@@ -52,19 +52,26 @@ phases:
       acceptance: Service scripts are operational and cleanup/switch stop tolerate an already-stopped target.
       status: pass
       evidence: artifacts/g1a-result.json
-    - id: G1A-LAB-ENV-001
-      name: Ubuntu P4 VM environment and privilege preflight
+    - id: G1A-LAB-AUDIT-001
+      name: Non-root read-only G1a safety audit
       command: make check-env
-      acceptance: Runtime discovery captures required tool and binding versions, and the disposable namespace probe reports usable privilege without altering the expected environment lock.
+      acceptance: Mandatory G1a tools, selected $PYTHON -I Mininet topology imports from system dist-packages, venv-owned pinned/P4Runtime dependencies, pipeline evidence, visible collision checks, source-safety proof, and optional G3 limitations are captured without namespace creation or host mutation.
       status: blocked
-      blocked_when: Required P4/BMv2/Mininet/tcpdump toolchain, Python dependencies, or root/network namespace capability unavailable
+      blocked_when: Required G1a evidence/artifact is unavailable or visible project-resource collision is detected
       evidence: artifacts/environment.json
+    - id: G1A-LAB-PREFLIGHT-001
+      name: Privileged G1a collision and OVS baseline preflight
+      command: source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh && sudo "$PYTHON" -I tools/check_environment.py --privileged-preflight --pipeline-json build/load_balancer.json --output artifacts/g1a-preflight.json
+      acceptance: Root CAP_NET_ADMIN, authoritative read-only OVS baseline, fresh collision checks, and disposable namespace create/list/delete all pass before Mininet exists.
+      status: blocked
+      blocked_when: Operator has not separately approved interactive sudo, OVS baseline cannot be collected, capability is missing, or a collision exists
+      evidence: artifacts/g1a-preflight.json
     - id: G1A-LAB-RUNTIME-001
       name: No-bypass topology and backend-local health acceptance
-      command: sudo python3 -I tools/run_g1a_runtime_acceptance.py --pipeline-json build/load_balancer.json
-      acceptance: Fresh sole-owner BMv2 instance uses compiled MVP JSON; lb port map, host configuration, static neighbours, health 200/503/200 lifecycle, bounded pcaps, and cleanup are evidenced.
+      command: source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh && sudo "$PYTHON" -I tools/run_g1a_runtime_acceptance.py --operator-approved-runtime --preflight artifacts/g1a-preflight.json --pipeline-json build/load_balancer.json
+      acceptance: Fresh sole-owner BMv2 instance uses compiled MVP JSON; run-bound preflight is fresh/revalidated; lb port map, host configuration, static neighbours, health 200/503/200 lifecycle, bounded pcaps, targeted cleanup, and unchanged protected OVS baseline are evidenced.
       status: blocked
-      blocked_when: Compiler-generated pipeline JSON, p4c-bm2-ss, simple_switch_grpc, mn, tcpdump, or root network capability unavailable
+      blocked_when: A separately approved privileged preflight or required runtime capability is absent, stale, mismatched, or unsafe
       evidence: artifacts/g1a-runtime/result.json
     - id: G1A-UNPROVISIONED-DROP
       name: Unprovisioned forwarding baseline
@@ -79,3 +86,63 @@ phases:
       acceptance: P4Runtime provisioning, DNAT/SNAT, reverse NAT, and controller behavior remain absent.
       status: skipped
       evidence: artifacts/g1a-result.json
+  G1b:
+    - id: G1B-OFFLINE-CONTROLLER-001
+      name: Deterministic controller desired state and health policy
+      command: make test-controller
+      acceptance: The P4Info-driven controller produces only the four-table 205-entry state, preserves 192 buckets, applies all-down drops, and exercises journal/reconciliation/health logic with fake transports.
+      status: pending
+      evidence: artifacts/g1b-offline-result.json
+    - id: G1B-LAB-PREFLIGHT-001
+      name: Fresh G1b compiler-bound safety receipt
+      command: make preflight-g1b
+      acceptance: Root CAP_NET_ADMIN, compiler JSON/P4Info/manifest identity, G1b controller source/config hashes, collision checks, disposable namespace probe, and protected OVS baseline are recorded in a short-lived receipt.
+      status: blocked
+      blocked_when: Operator-controlled sudo authorization, compiler artifacts, or a collision-free protected OVS baseline is absent.
+      evidence: artifacts/g1b-preflight.json
+    - id: G1B-LAB-P4RUNTIME-001
+      name: Primary arbitration and pipeline installation
+      command: make runtime-g1b
+      acceptance: One fresh G1b receipt is atomically consumed; master arbitration, compiler-identity-verified SetForwardingPipelineConfig, and post-install identity readback complete before table provisioning.
+      status: blocked
+      blocked_when: Separate privileged Ubuntu G1b approval and fresh G1b preflight are absent.
+      evidence: artifacts/g1b-runtime/<run-id>/result.json
+    - id: G1B-LAB-DATAPLANE-001
+      name: DNAT SNAT checksum and policy acceptance
+      command: make runtime-g1b
+      acceptance: Readback-confirmed four-table 205-entry state supports one bounded VIP DNAT/reverse SNAT evidence case, blocks direct DIP:8080, and preserves targeted cleanup and the protected OVS baseline.
+      status: blocked
+      blocked_when: G1b P4Runtime lifecycle and separately approved runtime are unavailable.
+      evidence: artifacts/g1b-runtime/<run-id>/result.json
+    - id: G1B-LAB-FAILURE-001
+      name: Failed partial provisioning and controlled shutdown
+      command: separately approved future G1b fault-injection runtime
+      acceptance: Timeout/rejection/partial-write paths remain DEGRADED until reconciliation readback proves state; project-owned controller resources receive targeted cleanup and protected OVS remains unchanged.
+      status: blocked
+      blocked_when: Approved G1b fault-injection and runtime prerequisites are absent.
+      evidence: artifacts/g1b-runtime/<run-id>/result.json
+  G2:
+    - id: G2-01
+      name: Healthy independent-flow distribution
+      command: make runtime-g2
+      acceptance: Exact 64/64/64 bucket readback is distinguished from observed fresh VIP flow distribution, which reaches all three backend identities with backend-facing packet evidence.
+      status: pending
+      evidence: artifacts/g2-runtime/<run-id>/result.json
+    - id: G2-02
+      name: s2 health-driven selective failover
+      command: make runtime-g2
+      acceptance: Project-owned s2 data failure is detected from probe namespace; only s2 buckets remap, exact P4Runtime readback confirms no s2 target, and new flows avoid s2.
+      status: pending
+      evidence: artifacts/g2-runtime/<run-id>/result.json
+    - id: G2-03
+      name: s2 recovery and controlled reintegration
+      command: make runtime-g2
+      acceptance: Health recovery itself leaves the failover mapping unchanged; separately recorded reintegration restores only s2 historical buckets and new flows reach s2.
+      status: pending
+      evidence: artifacts/g2-runtime/<run-id>/result.json
+    - id: G2-04
+      name: Optional all-backends-down drop safety
+      command: make runtime-g2 ARGS=--exercise-all-down
+      acceptance: When explicitly authorized in a separate bounded run, all bucket keys retain explicit drop actions and VIP traffic reaches no backend data port.
+      status: deferred
+      evidence: artifacts/g2-runtime/<run-id>/result.json

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from topology.config import EXPECTED_PORTS, load_lab_config
-from topology.mininet_topology import expected_interface_pairs
+from topology.mininet_topology import build_network, expected_interface_pairs, switch_dpid
 
 
 class TopologyConfigTests(unittest.TestCase):
@@ -20,6 +20,29 @@ class TopologyConfigTests(unittest.TestCase):
             [(1, "lb-eth1"), (2, "lb-eth2"), (3, "lb-eth3"), (4, "lb-eth4"),
              (5, "lb-eth5"), (6, "lb-eth6"), (7, "lb-eth7")],
         )
+        self.assertEqual(switch_dpid(self.config), "0000000000000001")
+
+    def test_noncanonical_switch_receives_explicit_dpid(self) -> None:
+        class FakeMininet:
+            def __init__(self, **_kwargs) -> None:
+                self.switches: list[tuple[str, dict[str, str]]] = []
+
+            def addSwitch(self, name: str, **kwargs):
+                self.switches.append((name, kwargs))
+                return object()
+
+            def addHost(self, _name: str, **_kwargs):
+                return object()
+
+            def addLink(self, _host, _switch, **_kwargs) -> None:
+                return None
+
+        fake_network = FakeMininet()
+        with patch("topology.mininet_topology._load_mininet", return_value=(object, object, lambda **_kwargs: fake_network, object, object)):
+            network, _switch, _cli = build_network(self.config)
+
+        self.assertIs(network, fake_network)
+        self.assertEqual(fake_network.switches, [("lb", {"dpid": "0000000000000001"})])
 
     def test_addresses_and_macs_are_unique(self) -> None:
         addresses = [host.ip for host in self.config.hosts] + [self.config.vip_ip]

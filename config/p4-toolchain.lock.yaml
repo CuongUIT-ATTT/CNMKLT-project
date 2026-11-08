@@ -30,6 +30,13 @@ source_repositories:
     url: https://github.com/p4lang/behavioral-model.git
     commit: c0ff3aba77a78ed08dfcb8634f0875fa172e18ab
     purpose: BMv2 simple_switch_grpc.
+    compatibility_overlay:
+      patch: patches/behavioral-model/0001-remove-libboost_system-linkage.patch
+      sha256: a8cd845ac77189c325261c4f6d1a3a360dd3111bae51f3ff4b454728e5223d74
+      base_commit: c0ff3aba77a78ed08dfcb8634f0875fa172e18ab
+      rationale: >-
+        Pinned-tree backport removing the eight literal Autotools
+        libboost_system link declarations unsupported by Boost 1.89+.
   p4c:
     url: https://github.com/p4lang/p4c.git
     commit: 45bbb002e86e5dafcbbb61499d122bb9982698c6
@@ -43,9 +50,15 @@ python:
   required_major_minor: "3.14"
   requirements_file: requirements-p4-toolchain.txt
   import_policy: >-
-    p4runtime_lib and generated P4Runtime bindings must be installed/copied into
-    the selected venv site-packages. PYTHONPATH must remain unset for all
-    python -I verification.
+    The selected venv deliberately enables system site-packages as a controlled
+    compatibility exception for Ubuntu's apt-owned Mininet modules. This exposes
+    system site-packages generally, so every pinned dependency, p4runtime_lib,
+    and generated P4Runtime binding must still resolve from selected venv
+    site-packages. PYTHONPATH must remain unset for all python -I verification.
+  system_site_packages: true
+  system_site_packages_rationale: >-
+    Required only for Mininet's Ubuntu distribution modules used by G1a runtime
+    readiness; it is not a substitute for venv-owned P4/Python dependencies.
   direct_requirements:
     PyYAML: "6.0.3"
     requests: "2.32.5"
@@ -67,7 +80,7 @@ apt:
     - libboost-iostreams-dev
     - libboost-program-options-dev
     - libboost-regex-dev
-    - libboost-system-dev
+    # libboost-dev provides the Boost.System development capability on Ubuntu 26.04.
     - libboost-test-dev
     - libboost-thread-dev
     - libevent-dev

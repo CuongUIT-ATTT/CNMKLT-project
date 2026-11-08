@@ -1,5 +1,8 @@
 num_buckets: 192
 initial_policy: equal
+# Bucket IDs use this declared order and algorithm; allocation is reproducible.
+backend_order: [s1, s2, s3]
+assignment_algorithm: round_robin
 initial_allocation:
   s1: 64
   s2: 64

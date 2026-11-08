@@ -30,6 +30,23 @@ make compile-p4
 
 `make compile-p4` is the only command that can establish the compiler-produced P4Info contract. If `p4c-bm2-ss` is unavailable, that case is **BLOCKED**, not PASS.
 
+## G1b offline controller development
+
+```bash
+make test-controller
+```
+
+```bash
+make controller-dry-run
+```
+
+`make test-controller` uses only deterministic fake transports and does not start a
+switch, Mininet, a gRPC connection, or P4Runtime provisioning. `make controller-dry-run`
+requires already-compiled P4Info/JSON/manifest artifacts; it returns **BLOCKED** if
+those are absent and never compiles or changes them. Live P4Runtime arbitration,
+pipeline installation, table writes, NAT validation, and captures need separate
+Ubuntu acceptance approval.
+
 ## Evidence semantics
 
 Each phase stores commands, hashes, logs and artifacts under `artifacts/`. `PASS` means the stated acceptance check ran successfully; `FAIL` means it ran and violated the contract; `BLOCKED` means a prerequisite is absent; `SKIPPED` means an intentional scope decision.

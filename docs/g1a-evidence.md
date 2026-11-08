@@ -4,6 +4,31 @@
 
 G1a accepts only deterministic topology construction, host configuration/static ARP, no-bypass setup, backend data service, and the HTTP readiness service. It deliberately does **not** claim DNAT, SNAT, reverse NAT, VIP end-to-end TCP, or P4Runtime provisioning; those are G1b.
 
+## Safety gates
+
+G1a now requires three non-interchangeable gates: a non-root read-only audit, a
+separately approved root-only privileged preflight, and acknowledgement-required
+runtime acceptance. Each passing preflight artifact is atomically consumed once
+by its run ID and immutable artifact digest before topology creation; reuse is
+rejected. The ordinary audit never creates namespaces. The privileged preflight
+captures an authoritative read-only OVS baseline before Mininet exists,
+checks root plus `CAP_NET_ADMIN`, rejects collisions, and creates/removes only one
+uniquely named disposable namespace. The runtime is bound to the preflight run ID,
+timestamp, pipeline digest, and preflight artifact digest; it revalidates all
+collisions immediately before topology creation and compares the protected OVS
+baseline after targeted teardown.
+
+Existing OVS bridges `s1`–`s4` and unrelated Mininet state are protected foreign
+resources: they are inventoried only and never cleaned, repaired, or mutated. G1a
+never invokes `mn -c`, `ovs-vsctl` mutation commands, global process cleanup, or
+P4Runtime. Missing `wrk`, `hping3`, and `iperf3` are recorded as optional G3
+benchmark limitations, not G1a blockers.
+
+G1b P4Runtime provisioning, live NAT/checksum/drop tests, controller/failover,
+G2 comparators, G3 workload harnesses, named hardening, and G4 are not implemented
+runnable stages. A verified Ubuntu G1a runtime PASS is required before a separate
+repository gap assessment and implementation plan for those stages.
+
 ## Offline cases
 
 | ID | Status | Command | Acceptance |
@@ -27,9 +52,20 @@ When the VM runner executes after G0 compilation, it requires a fresh BMv2 insta
 
 P4Runtime entries, VIP DNAT/SNAT, reverse NAT, bucket allocation, controller behavior, and end-to-end VIP-to-backend service are deliberately **SKIPPED** until G1b. They are neither runtime failures nor passing G1a evidence.
 
-## Current runtime blocker
+## Current runtime status
 
-`make compile-p4` returned `BLOCKED: p4c-bm2-ss is not installed`; the runtime runner then returned `BLOCKED: G1a runtime acceptance requires root/CAP_NET_ADMIN`. See the exact structured statuses in [`artifacts/g0-result.json`](../artifacts/g0-result.json), [`artifacts/g1a-result.json`](../artifacts/g1a-result.json), and [`artifacts/g1a-runtime/result.json`](../artifacts/g1a-runtime/result.json).
+The Ubuntu privileged preflight ran successfully, but the first explicitly approved runtime invocation stopped before topology creation with `ValueError: preflight evidence has an invalid run_id`. The preflight produced the documented checker envelope, whose authoritative preflight record is nested under `safety_audit`; the runtime consumer initially read only the envelope's top level. No Mininet topology, BMv2 process, namespace, capture, or preflight-consumption receipt was created, and the post-attempt inventory found no project-owned resources. The consumer now accepts and validates the documented envelope, with regression coverage for it.
+
+A separate environment blocker is now recorded: the selected Python 3.14 venv,
+when invoked with `-I`, cannot see Ubuntu's system-owned Mininet while its
+`include-system-site-packages` value is `false`. The controlled compatibility
+repair enables that venv setting and proves the actual topology import modules
+come from Ubuntu `dist-packages`, while every direct pin, generated binding, and
+P4Runtime asset remains venv-origin. This verification is non-network and must
+pass before any new preflight; no privileged G1a action is authorized by this
+evidence. The expired preflight cannot be reused: any future G1a runtime attempt
+requires a new privileged preflight and a new explicit operator-approved runtime
+invocation. See the exact structured result in [`artifacts/g1a-runtime/result.json`](../artifacts/g1a-runtime/result.json).
 
 ## Lab cases (currently blocked)
 

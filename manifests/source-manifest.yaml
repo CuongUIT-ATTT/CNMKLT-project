@@ -7,4 +7,9 @@ runtime_tables:
   - backend_ips
   - ipv4_forward_tbl
 compile_time_contract: config/pipeline_contract.yaml
+controller:
+  source: controller/
+  policy: config/controller.yaml
+  design: docs/g1b-controller-design.md
+  tests: tests/unit/test_controller_*.py
 status_policy: PASS requires executed acceptance criteria and referenced evidence; BLOCKED requires a missing prerequisite; SKIPPED is intentional scope exclusion.

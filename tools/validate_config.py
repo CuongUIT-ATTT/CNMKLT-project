@@ -67,6 +67,8 @@ def validate() -> None:
     require("backend_sources" in contract["forbidden_tables"], "backend_sources must stay forbidden")
     require(buckets["num_buckets"] == contract["num_buckets"] == 192, "NUM_BUCKETS must be 192")
     require(sum(buckets["initial_allocation"].values()) == 192, "allocation must cover 192 buckets")
+    require(buckets.get("assignment_algorithm") == "round_robin", "bucket assignment must be deterministic round_robin")
+    require(buckets.get("backend_order") == ["s1", "s2", "s3"], "bucket backend order must stay s1/s2/s3")
 
     service = backends_doc["service"]
     require(service["vip"] == contract["vip"] == addresses["vip"]["ip"], "VIP mismatch")

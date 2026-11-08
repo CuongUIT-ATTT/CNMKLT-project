@@ -1,0 +1,95 @@
+diff --git a/src/Makefile.am b/src/Makefile.am
+index 32aa6f8..dbf525f 100644
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -36,4 +36,4 @@ $(top_builddir)/thrift_src/libruntimestubs.la
+ endif
+ 
+ libbmall_la_LIBADD += \
+--lboost_system $(THRIFT_LIB) -lboost_program_options -lboost_filesystem
++$(THRIFT_LIB) -lboost_program_options -lboost_filesystem
+diff --git a/targets/l2_switch/Makefile.am b/targets/l2_switch/Makefile.am
+index 0af0ffc..7cebbec 100644
+--- a/targets/l2_switch/Makefile.am
++++ b/targets/l2_switch/Makefile.am
+@@ -12,4 +12,4 @@ $(top_builddir)/src/bf_lpm_trie/libbflpmtrie.la \
+ $(top_builddir)/thrift_src/libruntimestubs.la \
+ $(top_builddir)/src/BMI/libbmi.la \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+--lboost_system $(THRIFT_LIB) -lboost_program_options -lboost_filesystem
++$(THRIFT_LIB) -lboost_program_options -lboost_filesystem
+diff --git a/targets/pna_nic/Makefile.am b/targets/pna_nic/Makefile.am
+index 2ae34b7..8f063bc 100644
+--- a/targets/pna_nic/Makefile.am
++++ b/targets/pna_nic/Makefile.am
+@@ -22,7 +22,7 @@ $(top_builddir)/src/bm_sim/libbmsim.la \
+ $(top_builddir)/src/bf_lpm_trie/libbflpmtrie.la \
+ $(top_builddir)/src/BMI/libbmi.la \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+--lboost_system $(THRIFT_LIB) -lboost_program_options -lboost_filesystem
++$(THRIFT_LIB) -lboost_program_options -lboost_filesystem
+ 
+ if COND_THRIFT
+ 
+diff --git a/targets/psa_switch/Makefile.am b/targets/psa_switch/Makefile.am
+index 5bd2fe7..49c3265 100644
+--- a/targets/psa_switch/Makefile.am
++++ b/targets/psa_switch/Makefile.am
+@@ -22,7 +22,7 @@ $(top_builddir)/src/bm_sim/libbmsim.la \
+ $(top_builddir)/src/bf_lpm_trie/libbflpmtrie.la \
+ $(top_builddir)/src/BMI/libbmi.la \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+--lboost_system $(THRIFT_LIB) -lboost_program_options -lboost_filesystem
++$(THRIFT_LIB) -lboost_program_options -lboost_filesystem
+ 
+ if COND_THRIFT
+ 
+diff --git a/targets/simple_router/Makefile.am b/targets/simple_router/Makefile.am
+index e9c7153..1cc4d6d 100644
+--- a/targets/simple_router/Makefile.am
++++ b/targets/simple_router/Makefile.am
+@@ -7,4 +7,4 @@ $(top_builddir)/src/bf_lpm_trie/libbflpmtrie.la \
+ $(top_builddir)/thrift_src/libruntimestubs.la \
+ $(top_builddir)/src/BMI/libbmi.la \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+--lboost_system $(THRIFT_LIB) -lboost_program_options -lboost_filesystem
++$(THRIFT_LIB) -lboost_program_options -lboost_filesystem
+diff --git a/targets/simple_switch/Makefile.am b/targets/simple_switch/Makefile.am
+index e454572..fde3bf5 100644
+--- a/targets/simple_switch/Makefile.am
++++ b/targets/simple_switch/Makefile.am
+@@ -34,7 +34,7 @@ $(top_builddir)/src/bm_sim/libbmsim.la \
+ $(top_builddir)/src/bf_lpm_trie/libbflpmtrie.la \
+ $(top_builddir)/src/BMI/libbmi.la \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+--lboost_system $(THRIFT_LIB) -lboost_program_options -lboost_filesystem
++$(THRIFT_LIB) -lboost_program_options -lboost_filesystem
+ 
+ libsimpleswitch_runner_la_LIBADD = \
+ $(PI_LIB) \
+diff --git a/tests/Makefile.am b/tests/Makefile.am
+index ed2912f..e515d7d 100644
+--- a/tests/Makefile.am
++++ b/tests/Makefile.am
+@@ -30,7 +30,7 @@ $(top_builddir)/thrift_src/libruntimestubs.la \
+ $(THRIFT_LIB) \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+ $(builddir)/libtestutils.la \
+--lboost_system -lboost_filesystem -lboost_program_options
++-lboost_filesystem -lboost_program_options
+ 
+ # Define unit tests
+ common_source = main.cpp bmi_stubs.c primitives.cpp
+diff --git a/tests/stress_tests/Makefile.am b/tests/stress_tests/Makefile.am
+index dac79cd..55ca300 100644
+--- a/tests/stress_tests/Makefile.am
++++ b/tests/stress_tests/Makefile.am
+@@ -8,7 +8,7 @@ $(top_builddir)/src/bm_apps/libbmapps.la \
+ $(top_builddir)/src/bm_sim/libbmsim.la \
+ $(top_builddir)/src/bf_lpm_trie/libbflpmtrie.la \
+ $(top_builddir)/third_party/jsoncpp/libjson.la \
+--lboost_system -lboost_filesystem -lboost_program_options
++-lboost_filesystem -lboost_program_options
+ 
+ # TODO(antonin): should the traffic.bin files be generated at compile time by
+ # running the Python generator (instead of being checked in)?

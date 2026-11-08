@@ -71,8 +71,14 @@ isolated venv.
 
 Run the preflight **inside an existing interactive SSH session as `cuong`**.
 Do not alter SSH configuration, add keys, supply a password on a command line,
-or use `sudo`. From the checked-out project directory, run the following exact,
-read-only sequence:
+or use `sudo`. The only reviewed target checkout is
+`/opt/p4-lab/worktrees/p4-sdn-load-balancer`; do not substitute the obsolete
+`/home/cuong/p4-sdn-load-balancer` path. From that worktree, run the following
+exact, read-only sequence:
+
+```bash
+cd /opt/p4-lab/worktrees/p4-sdn-load-balancer
+```
 
 ```bash
 umask 077
@@ -169,6 +175,156 @@ return credentials, SSH configuration, shell history, private keys, or password
 data. No installation is considered until the exact intended transaction passes
 the unchanged protected-package guard.
 
+#### Boost/libpcap remediation candidate
+
+`revised-source-compatible` is the exact full G0/G1a top-level transaction,
+with ordinary APT install semantics (no `--no-install-recommends`). It retains
+all enabled PI, BMv2, P4C, Mininet, and capture dependencies, including
+`mininet`, `tcpdump`, and `libpcap-dev`. The pinned BMv2 `configure.ac` checks
+`pcap_create`, so omitting the development headers/libraries is not
+source-compatible even though `tcpdump` remains available.
+
+The canonical Boost request is `libboost-dev`, not the virtual
+`libboost-system-dev` capability nor a speculative explicit
+`libboost-system1.90-dev` package. On the reviewed Ubuntu metadata,
+`libboost-dev` provides `libboost-system-dev` and depends on
+`libboost1.90-dev`; this supplies the Boost.System role PI requires at
+configure/link time. The report preserves raw provider and dependency evidence
+and treats a virtual package without its own `Candidate:` version as a resolved
+capability only when its concrete provider evidence is present.
+
+`libpcap0.8-dev` is metadata- and probe-only. It is inspected to establish the
+target's versioned implementation semantics; it does not replace the canonical
+`libpcap-dev` request unless later target metadata and a separately reviewed
+transaction justify that change.
+
+The exact `revised-source-compatible` top-level set is:
+
+```text
+autoconf automake bison build-essential cmake flex git
+libboost-dev libboost-filesystem-dev libboost-graph-dev
+libboost-iostreams-dev libboost-program-options-dev libboost-regex-dev
+libboost-test-dev libboost-thread-dev libevent-dev libffi-dev libfl-dev
+libgc-dev libgmp-dev libgrpc++-dev libgrpc-dev libgtest-dev libpcap-dev
+libprotobuf-dev libreadline-dev libssl-dev libthrift-dev libtool libtool-bin
+mininet ninja-build pkg-config protobuf-compiler protobuf-compiler-grpc
+python3-dev python3-pip python3-venv tcpdump thrift-compiler valgrind
+```
+
+It retains PI's Boost.Thread/Boost.System, protobuf, gRPC, and compiler plugin
+requirements; BMv2's pcap, PI, Thrift, protobuf, gRPC, Boost, GC, and GMP
+requirements; P4C's Boost.Iostreams, GC, and BMv2 requirements; and G1a's
+Mininet and `tcpdump` evidence tools. The report's source-constraint and
+capability-resolution records preserve those assertions alongside the raw APT
+metadata.
+
+First collect the implementation-specific pcap probe, then simulate the exact
+full transaction:
+
+```bash
+REPORT_DIR="$HOME/p4-lab-apt-remediation-$(date -u +%Y%m%dT%H%M%SZ)"
+```
+
+```bash
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --probe-package libpcap0.8-dev --report-dir "$REPORT_DIR-pcap"
+```
+
+```bash
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --candidate revised-source-compatible --report-dir "$REPORT_DIR"
+```
+
+A transaction-specific APT `GO` requires a successful exact simulation, every
+concrete package and declared capability resolved, zero removals, and zero
+protected-package changes. A clean simulation still does not authorize
+installation or prove that the pinned PI, BMv2, and P4C commits build on Ubuntu
+26.04. The candidate remains `NO-GO` for installation until a separately
+approved isolated source-build verification succeeds. Any `libpcap-dev`
+simulation that changes protected systemd packages is an immediate APT-policy
+`NO-GO`.
+
+#### Diagnostic-only protected-version constraints
+
+The ordinary `revised-source-compatible` simulation above remains the unchanged
+control: it uses the full reviewed top-level package set and ordinary APT
+semantics. The following two commands add exact installed-version requests only
+to that same control transaction. They are diagnostic evidence, never an
+alternative install request and never an authorization to change package state.
+
+```bash
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --candidate revised-source-compatible --constraint-profile core-systemd --report-dir "$REPORT_DIR-core-systemd"
+```
+
+```bash
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --candidate revised-source-compatible --constraint-profile all-protected --report-dir "$REPORT_DIR-all-protected"
+```
+
+`core-systemd` constrains the exact currently installed versions of `systemd`,
+`systemd-sysv`, and `systemd-networkd`. `all-protected` constrains every
+currently installed package in the protected-package policy (SSH, networking,
+OVS, firewall, Wi-Fi, and the systemd family); this is deliberately broader
+than the watched dependency chain used for evidence tracing. A protected policy
+package without an observed installed version is recorded as unavailable and is
+not silently converted into an invalid `package=None` APT request.
+
+Each constrained report preserves the raw solver stdout/stderr and exit status,
+command, requested exact constraints, installed/candidate versions, all action
+lines, solver-observed version transitions, and proposed protected changes.
+`Depends` and `Pre-Depends` relations with their version expressions are
+recorded separately as declared metadata; they are not presented as proof that
+the solver selected a causal edge. A solver failure means only that the retained
+installed versions are incompatible with that simulated transaction. It never
+permits changing holds, pins, sources, or installed packages.
+
+The report documents a future isolated-libpcap design only; no source build
+occurs during this investigation. An approved future experiment must keep the
+source identity, checksum, licence, build/install paths, logs, and manifests
+entirely below `/opt/p4-lab`, then demonstrate all of the following:
+
+1. the pinned BMv2 `configure` output/cache selects the intended isolated pcap
+   headers and library through process-scoped `PKG_CONFIG_PATH` and
+   `CMAKE_PREFIX_PATH`;
+2. the BMv2 link command or binary dependency inspection proves the intended
+   isolated library was linked; and
+3. a process-local loader-path check proves runtime resolution without
+   `/usr/local`, `ldconfig`, `/etc/ld.so.conf.d`, or replacement of a system
+   library.
+
+These future configure, link, and runtime checks require a separate approval and
+must retain the existing pinned BMv2 flags and component gates.
+
+#### Reviewed synchronization without push
+
+The Ubuntu worktree was verified at
+`124e5b38c3949afbb1fa9729bad1bb36f3a8dd44`, while the remediation changes are
+uncommitted locally. Do **not** run `git pull`, `git reset`, `git checkout`,
+`git stash`, `git commit`, or `git push` to synchronize them. Instead, create a
+reviewable binary patch and checksum manifest outside the local worktree,
+transfer them through the approved channel, and have the operator verify the
+receiver's base revision and clean status before inspecting and applying the
+patch. Patch application is not authorized by this runbook; it requires a
+separate review/approval.
+
+Local preparation after local validation:
+
+```bash
+git diff --binary -- config/p4-toolchain.lock.yaml tools/bootstrap_ubuntu_p4_toolchain.sh tools/investigate_ubuntu_apt_dependencies.py tests/unit/test_p4_toolchain_bootstrap.py docs/ubuntu-p4-vm-runbook.md > /tmp/p4-sdn-readonly-remediation.patch
+```
+
+```bash
+sha256sum /tmp/p4-sdn-readonly-remediation.patch
+```
+
+Ubuntu verification before any approved patch application:
+
+```bash
+cd /opt/p4-lab/worktrees/p4-sdn-load-balancer && git rev-parse HEAD && git status --short
+```
+
+The returned revision must equal the verified commit and `git status --short`
+must be empty. Return only the patch checksum, base revision, status result,
+and later read-only report artifacts; never return SSH credentials, shell
+history, keys, or passwords.
+
 ## Approved bootstrap (do not run before approval)
 
 Only after the simulated transaction is accepted, execute the reviewed script
@@ -200,6 +356,163 @@ configured for the BMv2 backend. Every `configure`, CMake, build, install, and
 verification command is explicit in
 [`tools/bootstrap_ubuntu_p4_toolchain.sh`](../tools/bootstrap_ubuntu_p4_toolchain.sh).
 
+### BMv2 continuation after an isolated PI install
+
+If PI completed successfully but BMv2 stops at `checking for PI/pi.h... no`, do
+**not** rerun APT, reclone sources, delete source directories, or restart any
+network service. The pinned BMv2 revision treats `--with-pi` as a boolean and
+uses Autoconf header discovery for `PI/pi.h`, `PI/target/pi_imp.h`, and
+`PI/p4info.h`; it does not accept a PI-prefix argument. Its `simple_switch_grpc`
+sub-build links `-lpifeproto -lpigrpcserver -lpi -lpip4info`, so the isolated
+prefix must be supplied through compiler and linker search paths.
+
+First collect read-only evidence that PI installed both required headers and
+libraries under the isolated prefix:
+
+```bash
+PREFIX=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix
+```
+
+```bash
+find "$PREFIX/include/PI" -type f \( -name pi.h -o -name pi_imp.h -o -name p4info.h \) -print
+```
+
+```bash
+find "$PREFIX/lib" "$PREFIX/lib64" -maxdepth 1 -type f \( -name 'libpi.*' -o -name 'libpifeproto.*' -o -name 'libpigrpcserver.*' -o -name 'libpip4info.*' \) -print 2>/dev/null
+```
+
+The expected files include `PI/pi.h`, `PI/target/pi_imp.h`, `PI/p4info.h`, and
+the `pi`, `pifeproto`, `pigrpcserver`, and `pip4info` libraries in either
+`lib` or `lib64`. Absence of any of these files is a PI-installation failure;
+do not substitute `/usr/local` or a system PI installation.
+
+For a component-level retry using the existing pinned checkout and installed
+PI, use process-scoped paths only. These commands do not touch APT, OVS,
+Mininet, SSH, Wi-Fi, or NetworkManager:
+
+```bash
+PREFIX=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix
+VENV=/opt/p4-lab/toolchains/p4-2025-jun-01/venv
+BMV2_SRC=/opt/p4-lab/src/p4-2025-jun-01/behavioral-model
+```
+
+```bash
+export PATH="$PREFIX/bin:$VENV/bin:$PATH"
+```
+
+```bash
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+```
+
+```bash
+export LD_LIBRARY_PATH="$PREFIX/lib:$PREFIX/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+```
+
+```bash
+export CPPFLAGS="-I$PREFIX/include${CPPFLAGS:+ $CPPFLAGS}"
+```
+
+```bash
+export LDFLAGS="-L$PREFIX/lib -L$PREFIX/lib64${LDFLAGS:+ $LDFLAGS}"
+```
+
+```bash
+cd "$BMV2_SRC" && ./autogen.sh
+```
+
+```bash
+cd "$BMV2_SRC" && ./configure --prefix="$PREFIX" --with-pi --with-thrift --without-nanomsg --with-python_prefix="$VENV"
+```
+
+```bash
+cd "$BMV2_SRC" && make -j1 && make install
+```
+
+```bash
+"$PREFIX/bin/simple_switch_grpc" --help
+```
+
+```bash
+ldd "$PREFIX/bin/simple_switch_grpc" | grep "$PREFIX"
+```
+
+The final `ldd` command is evidence only. Runtime loading remains process-local
+through the generated `env.sh` and `LD_LIBRARY_PATH`; this procedure never uses
+`ldconfig`, `/etc/ld.so.conf.d`, or global linker paths. Future clean bootstrap
+runs pass the same `CPPFLAGS`, `LDFLAGS`, and `PKG_CONFIG_PATH` only to the
+pinned BMv2 configure step.
+
+### BMv2 Boost 1.90 compatibility overlay
+
+The pinned BMv2 revision has literal `-lboost_system` entries in its Automake
+files. Boost.System has been header-only since Boost 1.69, and Boost 1.89
+removed the legacy link artifact; Ubuntu 26.04's Boost 1.90 therefore fails at
+link time despite the headers being available. This is a pinned-source build
+compatibility issue, not a missing PI artifact or a reason to install an older
+Boost package.
+
+The project retains BMv2 at `c0ff3aba77a78ed08dfcb8634f0875fa172e18ab` and
+applies a reviewable post-checkout, pre-Autotools overlay:
+[`patches/behavioral-model/0001-remove-libboost_system-linkage.patch`](../patches/behavioral-model/0001-remove-libboost_system-linkage.patch).
+It is a pinned-tree backport for this exact source revision. It changes only
+the eight `Makefile.am` declarations that explicitly link `-lboost_system` and
+retains Boost.Filesystem and Boost.Program_options. The later upstream
+18-file change is intentionally not applied because its CMake paths do not
+exist in this pinned checkout.
+
+For component-only recovery after the recorded link failure, preserve existing
+logs and apply the reviewed patch to the existing detached checkout before
+rerunning Autotools; do not rerun APT, change a source pin, create a
+`libboost_system` symlink/stub, or alter global linker settings:
+
+Place the vendored patch on the target only through an approved transfer
+channel, then set `PATCH` to its verified target path. Do not assume a project
+worktree path exists on the target.
+
+```bash
+PATCH=/approved/path/0001-remove-libboost_system-linkage.patch
+PREFIX=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix
+VENV=/opt/p4-lab/toolchains/p4-2025-jun-01/venv
+BMV2_SRC=/opt/p4-lab/src/p4-2025-jun-01/behavioral-model
+LOG=/opt/p4-lab/logs/p4-2025-jun-01
+MANIFEST=/opt/p4-lab/toolchains/p4-2025-jun-01/manifest
+```
+
+```bash
+sha256sum "$PATCH"
+```
+
+The digest must equal
+`a8cd845ac77189c325261c4f6d1a3a360dd3111bae51f3ff4b454728e5223d74`.
+
+```bash
+git -C "$BMV2_SRC" rev-parse HEAD && git -C "$BMV2_SRC" status --short
+```
+
+The revision must equal `c0ff3aba77a78ed08dfcb8634f0875fa172e18ab` and the
+status must contain only expected generated build artifacts. Inspect and retain
+that status before applying the overlay.
+
+```bash
+git -C "$BMV2_SRC" apply --check "$PATCH"
+```
+
+```bash
+git -C "$BMV2_SRC" apply "$PATCH"
+```
+
+```bash
+git -C "$BMV2_SRC" diff --check && git -C "$BMV2_SRC" diff --stat
+```
+
+Then reuse the environment and component-only `autogen.sh`, `configure`,
+`make -j1`, and `make install` sequence above, capturing each stage under
+`$LOG`. The bootstrap records the patch checksum, pinned base revision,
+eight-declaration scope, and resulting diff in
+`$PREFIX/../manifest/behavioral-model-boost-compat.txt`. Treat any checksum,
+base-commit, patch-applicability, configure, build, install, executable, or
+`ldd` failure as a stop condition before P4C or G0.
+
 ## Python compatibility gates
 
 The selected Ubuntu 26.04 interpreter must be Python 3.14. The isolated venv
@@ -212,9 +525,19 @@ installation and the following isolated import probe—not inferred from a
 /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I -c 'from p4.config.v1 import p4info_pb2; import grpc, google.protobuf, p4runtime_lib, scapy, yaml; print("imports OK")'
 ```
 
-The verifier rejects a module outside the selected venv's `site-packages` and
-records resolved distribution versions. This makes `python -I` correctness a
-component gate rather than relying on environment activation behavior.
+The selected venv deliberately sets `include-system-site-packages = true` as a
+controlled compatibility exception for Ubuntu's APT-owned Mininet modules. This
+exposes system site-packages generally; it does **not** restrict Python to
+Mininet. The verifier therefore enforces the origin split instead of assuming
+ambient packages are safe: the exact pins, `p4runtime_lib`, and generated
+P4Runtime bindings must resolve from selected venv `site-packages`, while the
+full topology import contract—`mininet.cli`, `mininet.link`, `mininet.net`, and
+`mininet.node`—must resolve from Ubuntu `dist-packages` under the same selected
+`python -I`. These imports exercise their ordinary transitive module loading but
+never create a topology or manipulate host networking.
+
+This makes `python -I` correctness a component gate rather than relying on
+environment activation behavior.
 
 ### Compatibility assessment as of 2026-11-06
 
@@ -256,9 +579,29 @@ or:
 ```
 
 It records exit status for each command individually (`p4c-bm2-ss`,
-`simple_switch_grpc`, `mn`, and `tcpdump`) and validates PI bindings,
-`p4runtime_lib`, and pinned Python dependencies in isolated mode. It does not
-start any process or topology.
+`simple_switch_grpc`, `mn`, and `tcpdump`) and validates the bridge setting,
+full Mininet topology import contract, PI bindings, `p4runtime_lib`, and pinned
+Python dependencies in isolated mode, including their resolved origins. It does
+not start any process or topology.
+
+### Existing-venv Mininet compatibility repair
+
+Do **not** rerun bootstrap for an existing Ubuntu installation. The only
+permitted repair is an explicit, idempotent `false → true` change to the selected
+venv's `pyvenv.cfg` setting; it never recreates the venv, installs packages,
+changes pins, or runs a build:
+
+```bash
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --repair-venv-system-site-packages
+```
+
+The command accepts exactly one well-formed setting, is a no-op if it is already
+`true`, rejects every other configuration, and records its action plus isolated
+interpreter version at
+`/opt/p4-lab/toolchains/p4-2025-jun-01/manifest/venv-system-site-packages.txt`.
+For a failed compatibility check, its record names the validated timestamped
+`pyvenv.cfg` backup to restore; do not edit package state or weaken version/origin
+checks as a workaround.
 
 ## Rollback
 
@@ -306,6 +649,45 @@ make compile-p4
 make test
 ```
 
-Only G0 compiler/P4Info success unblocks a separately approved, root-required
-G1a runtime invocation. G1a still does not provision P4Runtime tables or test
-DNAT, SNAT, reverse NAT, controllers, or other G1b scope.
+Only G0 compiler/P4Info success unblocks the following **separate** G1a gates.
+They never authorize one another implicitly.
+
+1. **Read-only audit:** run `make check-env` as the normal SSH user. It records
+   mandatory G1a tools, optional G3 benchmark capability, visible project-name
+   collisions, process/listener state, and unprivileged capability evidence.
+   It never creates a namespace, launches Mininet/BMv2, or changes OVS. Missing
+   `wrk`, `hping3`, or `iperf3` is reported only as a later G3 limitation.
+2. **Privileged preflight:** only after reviewing a passing audit and explicitly
+   approving one interactive sudo operation, source the isolated environment and
+   run `sudo -v` manually in that terminal. Then run the root-only command below.
+   It captures an authoritative, read-only OVS baseline before Mininet exists,
+   checks `CAP_NET_ADMIN`, rejects all project-name/BMv2/control-port collisions,
+   and creates/removes only a uniquely named disposable namespace. A missing OVS
+   baseline is `BLOCKED`; it is never assumed absent.
+3. **G1a acceptance:** only after reviewing a passing privileged-preflight JSON,
+   run the acknowledgement-required command below. It revalidates collisions
+   immediately before topology creation, binds the runtime to the preflight
+   run-id, timestamp, pipeline digest, and artifact digest, and compares the
+   protected OVS baseline after targeted cleanup.
+
+```bash
+sudo "$PYTHON" -I tools/check_environment.py --privileged-preflight --pipeline-json build/load_balancer.json --output artifacts/g1a-preflight.json
+```
+
+```bash
+sudo "$PYTHON" -I tools/run_g1a_runtime_acceptance.py --operator-approved-runtime --preflight artifacts/g1a-preflight.json --pipeline-json build/load_balancer.json
+```
+
+Do not use `sudo -S`, pass passwords through SSH, modify sudoers, install a
+package, change sysctl/AppArmor namespace policy, run `mn -c`, or mutate OVS.
+The runner treats existing OVS bridges `s1`–`s4` and unrelated Mininet state as
+protected foreign resources: it inventories them read-only and neither cleans nor
+repairs them. Targeted cleanup applies only to identities created by the current
+run and validates process ownership before terminating a service.
+
+A G1a pass establishes only the unprovisioned topology baseline, host/static-ARP
+configuration, backend health lifecycle, bounded capture behavior, and cleanup.
+It does **not** provision P4Runtime tables or test DNAT, SNAT, reverse NAT,
+controller/failover, benchmark workloads, hardening, or other G1b–G4 scope.
+Those stages are not implemented yet and require a post-G1a gap assessment and a
+separate approved implementation plan.

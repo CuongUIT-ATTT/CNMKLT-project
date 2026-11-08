@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shlex
@@ -14,6 +16,7 @@ BOOTSTRAP = ROOT / "tools" / "bootstrap_ubuntu_p4_toolchain.sh"
 LOCK = ROOT / "config" / "p4-toolchain.lock.yaml"
 REQUIREMENTS = ROOT / "requirements-p4-toolchain.txt"
 INVESTIGATOR = ROOT / "tools" / "investigate_ubuntu_apt_dependencies.py"
+BMV2_BOOST_COMPAT_PATCH = ROOT / "patches" / "behavioral-model" / "0001-remove-libboost_system-linkage.patch"
 
 
 def load_module(path: Path, name: str):
@@ -37,6 +40,10 @@ class ToolchainBootstrapTests(unittest.TestCase):
         environment = os.environ.copy()
         if env:
             environment.update(env)
+        # The Ubuntu login-shell setup can rewrite PATH while starting bash.
+        # Restore this fixture's requested lookup path in the test shell so fake
+        # system commands remain authoritative before the sourced bootstrap runs.
+        script = f"export PATH={shlex.quote(environment['PATH'])}\n{script}"
         return subprocess.run(
             ["bash", "-c", script],
             capture_output=True,
@@ -102,6 +109,71 @@ class ToolchainBootstrapTests(unittest.TestCase):
         )
         return calls
 
+    def test_venv_bridge_is_explicit_and_repair_is_narrow(self) -> None:
+        source = BOOTSTRAP.read_text(encoding="utf-8")
+        self.assertIn('python3 -m venv --system-site-packages "$VENV"', source)
+        self.assertIn("--repair-venv-system-site-packages", source)
+        self.assertIn("repair-false-to-true", source)
+        self.assertIn("already-true", source)
+        self.assertIn("must contain exactly one well-formed include-system-site-packages setting", source)
+        self.assertIn("venv-system-site-packages.txt", source)
+        repair = source[source.index("repair_venv_system_site_packages() {"):source.index("write_provenance() {")]
+        self.assertNotIn("rm -rf", repair)
+        self.assertNotIn("python3 -m venv", repair)
+        self.assertNotIn("pip install", repair)
+
+    def test_venv_bridge_repair_rejects_invalid_configuration_without_modification(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            venv = root / "toolchains" / "p4-2025-jun-01" / "venv"
+            manifest = root / "toolchains" / "p4-2025-jun-01" / "manifest"
+            (venv / "bin").mkdir(parents=True)
+            manifest.mkdir(parents=True)
+            self.write_stub(venv / "bin", "python", "printf 'Python 3.14.4\\n'")
+            config = venv / "pyvenv.cfg"
+            config.write_text("home = /usr/bin\ninclude-system-site-packages = maybe\n", encoding="utf-8")
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; ROOT={shlex.quote(str(root))}; "
+                f"VENV={shlex.quote(str(venv))}; MANIFEST_DIR={shlex.quote(str(manifest))}; repair_venv_system_site_packages"
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("exactly one well-formed", result.stderr)
+            self.assertIn("maybe", config.read_text(encoding="utf-8"))
+
+    def test_venv_bridge_repair_updates_false_and_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            venv = root / "toolchains" / "p4-2025-jun-01" / "venv"
+            manifest = root / "toolchains" / "p4-2025-jun-01" / "manifest"
+            (venv / "bin").mkdir(parents=True)
+            manifest.mkdir(parents=True)
+            self.write_stub(venv / "bin", "python3", "printf 'Python 3.14.4\\n'")
+            (venv / "bin" / "python").symlink_to("python3")
+            config = venv / "pyvenv.cfg"
+            config.write_text("home = /usr/bin\ninclude-system-site-packages = false\nversion = 3.14.4\n", encoding="utf-8")
+            command = (
+                f"source {shlex.quote(str(BOOTSTRAP))}; ROOT={shlex.quote(str(root))}; "
+                f"VENV={shlex.quote(str(venv))}; MANIFEST_DIR={shlex.quote(str(manifest))}; repair_venv_system_site_packages"
+            )
+            first = self.run_shell(command)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            self.assertIn("include-system-site-packages = true", config.read_text(encoding="utf-8"))
+            self.assertIn("action=repair-false-to-true", (manifest / "venv-system-site-packages.txt").read_text(encoding="utf-8"))
+            second = self.run_shell(command)
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            self.assertIn("action=already-true", (manifest / "venv-system-site-packages.txt").read_text(encoding="utf-8"))
+
+    def test_verifier_requires_selected_interpreter_mininet_and_origin_split(self) -> None:
+        source = (ROOT / "tools" / "verify_p4_toolchain.py").read_text(encoding="utf-8")
+        self.assertIn('"-I"', source)
+        self.assertIn("include-system-site-packages", source)
+        self.assertIn("venv_module_origins", source)
+        self.assertIn("mininet_module_origins", source)
+        for module in ("mininet.cli", "mininet.link", "mininet.net", "mininet.node"):
+            self.assertIn(module, source)
+        for package in ("PyYAML", "requests", "grpcio", "protobuf", "scapy"):
+            self.assertIn(package, source)
+
     def test_lock_keeps_all_isolated_paths_under_p4_lab(self) -> None:
         source = LOCK.read_text(encoding="utf-8")
         for key in ("sources", "builds", "toolchain", "prefix", "venv", "manifests", "logs", "artifacts"):
@@ -119,6 +191,151 @@ class ToolchainBootstrapTests(unittest.TestCase):
             "e29ef7ec0bd34d4ceef88016383e53238ab5383c",
         ):
             self.assertIn(commit, source)
+
+    def test_bmv2_boost_compat_patch_targets_only_pinned_autotools_linkage(self) -> None:
+        patch = BMV2_BOOST_COMPAT_PATCH.read_text(encoding="utf-8")
+        expected_paths = {
+            "src/Makefile.am",
+            "targets/l2_switch/Makefile.am",
+            "targets/pna_nic/Makefile.am",
+            "targets/psa_switch/Makefile.am",
+            "targets/simple_router/Makefile.am",
+            "targets/simple_switch/Makefile.am",
+            "tests/Makefile.am",
+            "tests/stress_tests/Makefile.am",
+        }
+        changed_paths = {
+            line.split(" b/", 1)[0].removeprefix("diff --git a/")
+            for line in patch.splitlines()
+            if line.startswith("diff --git a/")
+        }
+        self.assertEqual(changed_paths, expected_paths)
+        self.assertEqual(patch.count("-lboost_system"), 8)
+        self.assertNotIn("CMakeLists.txt", patch)
+        self.assertIn("+$(THRIFT_LIB) -lboost_program_options -lboost_filesystem", patch)
+        self.assertEqual(
+            hashlib.sha256(BMV2_BOOST_COMPAT_PATCH.read_bytes()).hexdigest(),
+            "a8cd845ac77189c325261c4f6d1a3a360dd3111bae51f3ff4b454728e5223d74",
+        )
+
+    def test_bmv2_patch_checksum_failure_stops_before_autogen(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            fake_bin = temporary_path / "bin"
+            fake_bin.mkdir()
+            source = temporary_path / "behavioral-model"
+            source.mkdir()
+            prefix = temporary_path / "prefix"
+            (prefix / "include" / "PI" / "target").mkdir(parents=True)
+            for header in ("pi.h", "p4info.h"):
+                (prefix / "include" / "PI" / header).write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "include" / "PI" / "target" / "pi_imp.h").write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "lib").mkdir()
+            for library in ("pi", "pifeproto", "pigrpcserver", "pip4info"):
+                (prefix / "lib" / f"lib{library}.so").write_text("", encoding="utf-8")
+            autogen = source / "autogen.sh"
+            autogen.write_text("#!/usr/bin/env bash\ntouch " + shlex.quote(str(temporary_path / "autogen-ran")) + "\n", encoding="utf-8")
+            autogen.chmod(0o755)
+            project = temporary_path / "project"
+            patch = project / "patches" / "behavioral-model" / "compat.patch"
+            patch.parent.mkdir(parents=True)
+            patch.write_text("not a reviewed patch\n", encoding="utf-8")
+            self.write_stub(fake_bin, "git", "if [ \"$3\" = rev-parse ]; then printf '%s\\n' c0ff3aba77a78ed08dfcb8634f0875fa172e18ab; fi")
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; "
+                f"PROJECT_ROOT={shlex.quote(str(project))}; SRC_ROOT={shlex.quote(str(temporary_path))}; "
+                f"PREFIX={shlex.quote(str(prefix))}; LOG_ROOT={shlex.quote(str(temporary_path / 'logs'))}; "
+                f"MANIFEST_DIR={shlex.quote(str(temporary_path / 'manifest'))}; BMV2_BOOST_COMPAT_PATCH=patches/behavioral-model/compat.patch; "
+                "BMV2_BOOST_COMPAT_PATCH_SHA256=deadbeef; mkdir -p \"$LOG_ROOT\" \"$MANIFEST_DIR\"; build_bmv2",
+                env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("compatibility patch checksum mismatch", result.stderr)
+            self.assertFalse((temporary_path / "autogen-ran").exists())
+
+    def test_bmv2_patch_is_applied_before_autogen_and_configure(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            fake_bin = temporary_path / "bin"
+            fake_bin.mkdir()
+            order = temporary_path / "order.txt"
+            source = temporary_path / "behavioral-model"
+            source.mkdir()
+            prefix = temporary_path / "prefix"
+            (prefix / "include" / "PI" / "target").mkdir(parents=True)
+            for header in ("pi.h", "p4info.h"):
+                (prefix / "include" / "PI" / header).write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "include" / "PI" / "target" / "pi_imp.h").write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "lib").mkdir()
+            for library in ("pi", "pifeproto", "pigrpcserver", "pip4info"):
+                (prefix / "lib" / f"lib{library}.so").write_text("", encoding="utf-8")
+            self.write_stub(
+                fake_bin,
+                "git",
+                f"printf 'git:%s:%s\\n' \"$3\" \"${{4:-}}\" >> {shlex.quote(str(order))}\n"
+                "if [ \"$3\" = rev-parse ]; then printf '%s\\n' c0ff3aba77a78ed08dfcb8634f0875fa172e18ab; fi",
+            )
+            (source / "autogen.sh").write_text(
+                "#!/usr/bin/env bash\nprintf 'autogen\\n' >> " + shlex.quote(str(order)) + "\n",
+                encoding="utf-8",
+            )
+            (source / "autogen.sh").chmod(0o755)
+            (source / "configure").write_text(
+                "#!/usr/bin/env bash\nprintf 'configure\\n' >> " + shlex.quote(str(order)) + "\nexit 12\n",
+                encoding="utf-8",
+            )
+            (source / "configure").chmod(0o755)
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; "
+                f"PROJECT_ROOT={shlex.quote(str(ROOT))}; SRC_ROOT={shlex.quote(str(temporary_path))}; "
+                f"PREFIX={shlex.quote(str(prefix))}; LOG_ROOT={shlex.quote(str(temporary_path / 'logs'))}; "
+                f"MANIFEST_DIR={shlex.quote(str(temporary_path / 'manifest'))}; mkdir -p \"$LOG_ROOT\" \"$MANIFEST_DIR\"; build_bmv2",
+                env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            events = order.read_text(encoding="utf-8").splitlines()
+            self.assertLess(events.index("git:apply:--check"), events.index("git:apply:" + str(BMV2_BOOST_COMPAT_PATCH)))
+            self.assertLess(events.index("git:diff:--name-only"), events.index("autogen"))
+            self.assertLess(events.index("autogen"), events.index("configure"))
+            self.assertTrue((temporary_path / "logs" / "behavioral-model-boost-compat.log").is_file())
+            self.assertTrue((temporary_path / "manifest" / "behavioral-model-boost-compat.txt").is_file())
+
+    def test_bmv2_patch_check_failure_stops_before_autogen(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            fake_bin = temporary_path / "bin"
+            fake_bin.mkdir()
+            source = temporary_path / "behavioral-model"
+            source.mkdir()
+            prefix = temporary_path / "prefix"
+            (prefix / "include" / "PI" / "target").mkdir(parents=True)
+            for header in ("pi.h", "p4info.h"):
+                (prefix / "include" / "PI" / header).write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "include" / "PI" / "target" / "pi_imp.h").write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "lib").mkdir()
+            for library in ("pi", "pifeproto", "pigrpcserver", "pip4info"):
+                (prefix / "lib" / f"lib{library}.so").write_text("", encoding="utf-8")
+            marker = temporary_path / "autogen-ran"
+            (source / "autogen.sh").write_text(
+                "#!/usr/bin/env bash\ntouch " + shlex.quote(str(marker)) + "\n", encoding="utf-8"
+            )
+            (source / "autogen.sh").chmod(0o755)
+            self.write_stub(
+                fake_bin,
+                "git",
+                "if [ \"$3\" = rev-parse ]; then printf '%s\\n' c0ff3aba77a78ed08dfcb8634f0875fa172e18ab; fi\n"
+                "if [ \"$3\" = apply ] && [ \"$4\" = --check ]; then printf '%s\\n' rejected >&2; exit 13; fi",
+            )
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; "
+                f"PROJECT_ROOT={shlex.quote(str(ROOT))}; SRC_ROOT={shlex.quote(str(temporary_path))}; "
+                f"PREFIX={shlex.quote(str(prefix))}; LOG_ROOT={shlex.quote(str(temporary_path / 'logs'))}; "
+                f"MANIFEST_DIR={shlex.quote(str(temporary_path / 'manifest'))}; mkdir -p \"$LOG_ROOT\" \"$MANIFEST_DIR\"; build_bmv2",
+                env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("rejected", (temporary_path / "logs" / "behavioral-model-boost-compat.log").read_text(encoding="utf-8"))
+            self.assertFalse(marker.exists())
 
     def test_bootstrap_rejects_missing_approval_before_side_effects(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -245,7 +462,13 @@ class ToolchainBootstrapTests(unittest.TestCase):
                     self.assertIn("simulation_command_status=fail", summary)
 
     def fake_investigation_environment(
-        self, fake_bin: Path, *, apt_output: str = "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."
+        self,
+        fake_bin: Path,
+        *,
+        apt_output: str = "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.",
+        apt_exit: int = 0,
+        installed_version: str = "1.0",
+        candidate_version: str = "1.1",
     ) -> Path:
         calls = fake_bin / "calls.log"
         self.write_stub(
@@ -255,19 +478,20 @@ class ToolchainBootstrapTests(unittest.TestCase):
             "case \"$*\" in\n"
             "  *'install --no-install-recommends libevent-dev') printf '%s\\n' 'Inst libsystemd-dev (1.0)' 'Inst libsystemd0 [1.0] (1.1)' ;;\n"
             f"  *) printf '%s\\n' {shlex.quote(apt_output)} ;;\n"
-            "esac",
+            "esac\n"
+            f"exit {apt_exit}",
         )
         self.write_stub(
             fake_bin,
             "dpkg-query",
-            "printf '%s\\tinstalled\\t1.0\\tamd64\\n' \"${@: -1}\"",
+            f"printf '%s\\tinstalled\\t{installed_version}\\tamd64\\n' \"${{@: -1}}\"",
         )
         self.write_stub(
             fake_bin,
             "apt-cache",
             "case \"$1\" in\n"
-            "  policy) printf '  Installed: 1.0\\n  Candidate: 1.1\\n' ;;\n"
-            "  depends) if [ \"$2\" = libevent-dev ]; then printf '  Depends: libsystemd-dev\\n'; else printf '  Depends: libc6\\n'; fi ;;\n"
+            f"  policy) printf '  Installed: {installed_version}\\n  Candidate: {candidate_version}\\n' ;;\n"
+            "  depends) if [ \"$2\" = libevent-dev ]; then printf '  Depends: libsystemd-dev\\n'; elif [ \"$2\" = systemd ]; then printf '  PreDepends: libsystemd0 (>= 1.0)\\n'; else printf '  Depends: libc6\\n'; fi ;;\n"
             "  show) printf 'Package: %s\\nVersion: 1.1\\n' \"$3\" ;;\n"
             "  rdepends) printf 'Reverse Depends:\\n' ;;\n"
             "  *) exit 2 ;;\n"
@@ -303,6 +527,23 @@ class ToolchainBootstrapTests(unittest.TestCase):
         )
         self.assertNotEqual(wrong_mode.returncode, 0)
         self.assertIn("valid only with --apt-investigate-systemd", wrong_mode.stderr)
+
+        invalid_constraint = self.run_shell(
+            f"source {shlex.quote(str(BOOTSTRAP))}; "
+            "main --apt-investigate-systemd --report-dir /tmp/report "
+            "--constraint-profile core-systemd"
+        )
+        self.assertNotEqual(invalid_constraint.returncode, 0)
+        self.assertIn("requires --candidate revised-source-compatible", invalid_constraint.stderr)
+
+        invalid_probe_constraint = self.run_shell(
+            f"source {shlex.quote(str(BOOTSTRAP))}; "
+            "main --apt-investigate-systemd --report-dir /tmp/report "
+            "--candidate revised-source-compatible --probe-package libevent-dev "
+            "--constraint-profile core-systemd"
+        )
+        self.assertNotEqual(invalid_probe_constraint.returncode, 0)
+        self.assertIn("mutually exclusive", invalid_probe_constraint.stderr)
 
     def test_investigation_preflight_runs_before_metadata_or_apt_queries(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -367,6 +608,222 @@ class ToolchainBootstrapTests(unittest.TestCase):
         self.assertIn("protected package changes proposed", reasons)
         self.assertTrue(any(line.startswith("Inst systemd ") for line in deltas["protected_changes"]))
 
+    def test_revised_source_compatible_candidate_retains_full_g1a_dependency_roles(self) -> None:
+        investigator = load_investigator()
+        packages, options, classification = investigator.CANDIDATES["revised-source-compatible"]
+        self.assertEqual(packages, investigator.BASELINE)
+        self.assertIn("libboost-dev", packages)
+        self.assertNotIn("libboost-system-dev", packages)
+        self.assertNotIn("libboost-system1.90-dev", packages)
+        for package in (
+            "libboost-filesystem-dev",
+            "libboost-iostreams-dev",
+            "libboost-program-options-dev",
+            "libboost-thread-dev",
+            "libpcap-dev",
+            "libgrpc++-dev",
+            "libprotobuf-dev",
+            "libthrift-dev",
+            "mininet",
+            "tcpdump",
+        ):
+            self.assertIn(package, packages)
+        self.assertEqual(options, ())
+        self.assertIn("reviewed-bootstrap-semantics", classification)
+        candidate = {
+            "simulation": {"returncode": 0},
+            "unavailable_packages": [],
+            "unresolved_capabilities": [],
+            "deltas": investigator.parse_simulation("0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."),
+            "classification": classification,
+        }
+        verdict, reasons = investigator.candidate_verdict(candidate)
+        self.assertEqual(verdict, "NO-GO")
+        self.assertIn("source compatibility requires isolated PI/BMv2/P4C build evidence", reasons)
+
+    def test_boost_virtual_capability_resolves_through_libboost_dev(self) -> None:
+        investigator = load_investigator()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            metadata = {}
+            for package, policy, show, depends in (
+                ("libboost-dev", "  Candidate: 1.90.0\n", "Provides: libboost-system-dev\n", "  Depends: libboost1.90-dev\n"),
+                ("libboost1.90-dev", "  Candidate: 1.90.0\n", "", ""),
+                ("libboost-system-dev", "  Candidate: (none)\n", "", ""),
+            ):
+                directory = root / package
+                directory.mkdir()
+                for name, value in (("policy", policy), ("show", show), ("depends", depends)):
+                    path = directory / f"{name}.txt"
+                    path.write_text(value, encoding="utf-8")
+                installed = directory / "installed.txt"
+                installed.write_text(f"{package}\tnot-installed\t\tamd64\n", encoding="utf-8")
+                metadata[package] = {
+                    name: {"output": str(directory / f"{name}.txt")}
+                    for name in ("policy", "show", "depends", "installed")
+                }
+            resolution = investigator.capability_resolution(metadata, "boost-system-development")
+        self.assertTrue(resolution["satisfied"])
+        self.assertEqual(resolution["state"], "provided-by-concrete-package")
+        self.assertEqual(resolution["virtual_package"], "libboost-system-dev")
+        self.assertEqual(resolution["provider"], "libboost-dev")
+        self.assertEqual(resolution["provider_dependency"], "libboost1.90-dev")
+
+    def test_investigator_probes_versioned_pcap_implementation_read_only(self) -> None:
+        investigator = load_investigator()
+        self.assertIn("libpcap0.8-dev", investigator.METADATA_ONLY)
+        self.assertIn("libpcap0.8-dev", investigator.main.__code__.co_consts)
+        source = INVESTIGATOR.read_text(encoding="utf-8")
+        self.assertIn('"libpcap0.8-dev"', source)
+        self.assertIn('"libpcap-dev"', source)
+
+    def test_canonical_apt_package_sets_match(self) -> None:
+        investigator = load_investigator()
+        shell = BOOTSTRAP.read_text(encoding="utf-8")
+        lock = LOCK.read_text(encoding="utf-8")
+        for package in investigator.BASELINE:
+            self.assertRegex(shell, rf"(?:^|\s){package}(?:\s|$)")
+            self.assertIn(f"    - {package}", lock)
+        self.assertNotIn("libboost-system-dev", investigator.BASELINE)
+        self.assertNotIn("libboost-system-dev", shell)
+        self.assertNotIn("    - libboost-system-dev", lock)
+
+    def test_version_transitions_preserve_observed_actions(self) -> None:
+        investigator = load_investigator()
+        transitions = investigator.parse_simulation(
+            "\n".join(
+                (
+                    "Inst installed-package [1.0] (1.1 Ubuntu:26.04/resolute [amd64])",
+                    "Inst new-package (2.0 Ubuntu:26.04/resolute [amd64])",
+                    "Remv removed-package [3.0]",
+                )
+            )
+        )["version_transitions"]
+        self.assertEqual(
+            transitions,
+            [
+                {"package": "new-package", "from": None, "to": "2.0", "action": "install"},
+                {"package": "installed-package", "from": "1.0", "to": "1.1", "action": "upgrade"},
+                {"package": "removed-package", "from": "3.0", "to": None, "action": "remove"},
+            ],
+        )
+
+    def test_declared_dependency_edges_keep_versioned_metadata_separate(self) -> None:
+        investigator = load_investigator()
+        with tempfile.TemporaryDirectory() as temporary:
+            depends = Path(temporary) / "depends.txt"
+            depends.write_text(
+                "  PreDepends: libsystemd0 (>= 257.1)\n  Depends: libudev1 (= 257.1)\n",
+                encoding="utf-8",
+            )
+            metadata = {"systemd": {"depends": {"output": str(depends)}}}
+            edges = investigator.declared_dependency_edges(metadata, "systemd")
+        self.assertEqual(
+            edges,
+            [
+                {"from": "systemd", "relation": "PreDepends", "to": "libsystemd0", "constraint": ">= 257.1"},
+                {"from": "systemd", "relation": "Depends", "to": "libudev1", "constraint": "= 257.1"},
+            ],
+        )
+        self.assertIn("not solver causality", investigator.declared_dependency_edges.__doc__.lower())
+
+    def test_protected_constraints_use_exact_installed_versions(self) -> None:
+        investigator = load_investigator()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            metadata = {}
+            for package, status, installed in (("systemd", "installed", "257.1"), ("systemd-sysv", "installed", "257.1"), ("systemd-networkd", "not-installed", "")):
+                directory = root / package
+                directory.mkdir()
+                (directory / "installed.txt").write_text(
+                    "\t".join((package, status, installed, "amd64")) + "\n", encoding="utf-8"
+                )
+                (directory / "policy.txt").write_text("  Candidate: 257.2\\n", encoding="utf-8")
+                metadata[package] = {
+                    "installed": {"output": str(directory / "installed.txt")},
+                    "policy": {"output": str(directory / "policy.txt")},
+                }
+            constraints = investigator.protected_constraints(metadata, investigator.CORE_SYSTEMD_CONSTRAINTS)
+        self.assertEqual(
+            [constraint["requested"] for constraint in constraints],
+            ["systemd=257.1", "systemd-sysv=257.1", None],
+        )
+        self.assertEqual(constraints[-1]["available"], False)
+        self.assertEqual(investigator.CONSTRAINT_PROFILES["all-protected"], tuple(sorted(investigator.PROTECTED)))
+
+    def test_constrained_diagnostic_preserves_evidence_and_checksums(self) -> None:
+        apt_output = "\n".join(
+            (
+                "Inst systemd [1.0] (1.1 Ubuntu:26.04/resolute [amd64])",
+                "1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.",
+            )
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            fake_bin = temporary_path / "bin"
+            fake_bin.mkdir()
+            self.fake_preflight_environment(fake_bin)
+            calls = self.fake_investigation_environment(fake_bin, apt_output=apt_output)
+            report = temporary_path / "report"
+            result = self.run_shell(
+                self.investigation_shell(
+                    report,
+                    "--candidate",
+                    "revised-source-compatible",
+                    "--constraint-profile",
+                    "core-systemd",
+                ),
+                env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            document = json.loads((report / "investigation.json").read_text(encoding="utf-8"))
+            self.assertEqual(document["schema_version"], 4)
+            self.assertIn("declared_dependency_edges", document)
+            self.assertEqual(document["isolated_libpcap_design"]["status"], "design-only-not-built")
+            diagnostic = document["constraint_diagnostics"][0]
+            self.assertEqual(diagnostic["finding"], "protected-change-persists-under-constraint")
+            self.assertEqual(
+                [constraint["requested"] for constraint in diagnostic["constraints"]],
+                ["systemd=1.0", "systemd-sysv=1.0", "systemd-networkd=1.0"],
+            )
+            self.assertIn("systemd=1.0", calls.read_text(encoding="utf-8"))
+            self.assertTrue((report / "constraints" / "core-systemd" / "apt-simulate.raw.txt").is_file())
+            checksums = (report / "checksums.sha256").read_text(encoding="utf-8").splitlines()
+            recorded = {line.split("  ", 1)[1]: line.split("  ", 1)[0] for line in checksums}
+            self.assertIn("investigation.json", recorded)
+            for relative, digest in recorded.items():
+                self.assertEqual(digest, hashlib.sha256((report / relative).read_bytes()).hexdigest())
+
+    def test_constraint_failures_are_no_go_incompatibility_evidence(self) -> None:
+        investigator = load_investigator()
+        candidate = {
+            "simulation": {"returncode": 100},
+            "unavailable_packages": [],
+            "unresolved_capabilities": [],
+            "unavailable_installed_constraints": [],
+            "deltas": investigator.parse_simulation("E: Broken packages"),
+            "classification": "diagnostic-only-protected-version-constraint",
+        }
+        self.assertEqual(investigator.diagnostic_classification(candidate), "protected-version-incompatibility")
+        verdict, reasons = investigator.candidate_verdict(candidate)
+        self.assertEqual(verdict, "NO-GO")
+        self.assertIn("APT simulation failed", reasons)
+
+    def test_unavailable_installed_constraint_is_no_go_without_solver_request(self) -> None:
+        investigator = load_investigator()
+        candidate = {
+            "simulation": {"returncode": 0},
+            "unavailable_packages": [],
+            "unresolved_capabilities": [],
+            "unavailable_installed_constraints": ["systemd-networkd"],
+            "deltas": investigator.parse_simulation("0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."),
+            "classification": "diagnostic-only-protected-version-constraint",
+        }
+        self.assertEqual(investigator.diagnostic_classification(candidate), "installed-version-unavailable")
+        verdict, reasons = investigator.candidate_verdict(candidate)
+        self.assertEqual(verdict, "NO-GO")
+        self.assertIn("installed protected version unavailable to solver", reasons)
+
     def test_investigation_source_contains_only_read_only_apt_operations(self) -> None:
         source = INVESTIGATOR.read_text(encoding="utf-8")
         self.assertIn('["apt-get", "-s", "install"', source)
@@ -424,11 +881,84 @@ class ToolchainBootstrapTests(unittest.TestCase):
             self.assertTrue((log_root / "PI-build.log").is_file())
             self.assertFalse(marker.exists())
 
+    def test_bmv2_configure_receives_isolated_pi_prefix_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            log_root = temporary_path / "logs"
+            bmv2 = temporary_path / "behavioral-model"
+            prefix = temporary_path / "prefix"
+            environment = temporary_path / "venv"
+            recorded = temporary_path / "configure-environment.txt"
+            (prefix / "include" / "PI" / "target").mkdir(parents=True)
+            for header in ("pi.h", "p4info.h"):
+                (prefix / "include" / "PI" / header).write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "include" / "PI" / "target" / "pi_imp.h").write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "lib64").mkdir()
+            for library in ("pi", "pifeproto", "pigrpcserver", "pip4info"):
+                (prefix / "lib64" / f"lib{library}.a").write_text("", encoding="utf-8")
+            bmv2.mkdir()
+            (bmv2 / "autogen.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            (bmv2 / "autogen.sh").chmod(0o755)
+            (bmv2 / "configure").write_text(
+                "#!/usr/bin/env bash\n"
+                f"printf 'CPPFLAGS=%s\\nLDFLAGS=%s\\nPKG_CONFIG_PATH=%s\\nARGS=%s\\n' \"$CPPFLAGS\" \"$LDFLAGS\" \"$PKG_CONFIG_PATH\" \"$*\" > {shlex.quote(str(recorded))}\n"
+                "exit 12\n",
+                encoding="utf-8",
+            )
+            (bmv2 / "configure").chmod(0o755)
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; "
+                f"SRC_ROOT={shlex.quote(str(temporary_path))}; LOG_ROOT={shlex.quote(str(log_root))}; "
+                f"PREFIX={shlex.quote(str(prefix))}; VENV={shlex.quote(str(environment))}; "
+                "mkdir -p \"$LOG_ROOT\"; apply_bmv2_boost_compat_patch() { :; }; build_bmv2"
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue((log_root / "behavioral-model-build.log").is_file())
+            observed = recorded.read_text(encoding="utf-8")
+            self.assertIn(f"CPPFLAGS=-I{prefix}/include", observed)
+            self.assertIn(f"LDFLAGS= -L{prefix}/lib64", observed)
+            self.assertIn(f"{prefix}/lib/pkgconfig:{prefix}/lib64/pkgconfig", observed)
+            self.assertIn(f"--prefix={prefix}", observed)
+            self.assertIn("--with-pi", observed)
+            self.assertIn("--with-thrift", observed)
+            self.assertIn("--without-nanomsg", observed)
+            self.assertIn(f"--with-python_prefix={environment}", observed)
+
+    def test_bmv2_rejects_missing_isolated_pi_before_configure(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            log_root = temporary_path / "logs"
+            bmv2 = temporary_path / "behavioral-model"
+            bmv2.mkdir()
+            configured = temporary_path / "configure-ran"
+            (bmv2 / "autogen.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            (bmv2 / "autogen.sh").chmod(0o755)
+            (bmv2 / "configure").write_text(
+                f"#!/usr/bin/env bash\ntouch {shlex.quote(str(configured))}\n", encoding="utf-8"
+            )
+            (bmv2 / "configure").chmod(0o755)
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; "
+                f"SRC_ROOT={shlex.quote(str(temporary_path))}; LOG_ROOT={shlex.quote(str(log_root))}; "
+                f"PREFIX={shlex.quote(str(temporary_path / 'prefix'))}; mkdir -p \"$LOG_ROOT\"; apply_bmv2_boost_compat_patch() {{ :; }}; build_bmv2"
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("PI header is absent from isolated prefix", result.stderr)
+            self.assertFalse(configured.exists())
+
     def test_bmv2_and_p4c_failures_retain_stage_logs(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             temporary_path = Path(temporary)
             log_root = temporary_path / "logs"
             bmv2 = temporary_path / "behavioral-model"
+            prefix = temporary_path / "prefix"
+            (prefix / "include" / "PI" / "target").mkdir(parents=True)
+            for header in ("pi.h", "p4info.h"):
+                (prefix / "include" / "PI" / header).write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "include" / "PI" / "target" / "pi_imp.h").write_text("/* PI */\n", encoding="utf-8")
+            (prefix / "lib").mkdir()
+            for library in ("pi", "pifeproto", "pigrpcserver", "pip4info"):
+                (prefix / "lib" / f"lib{library}.so").write_text("", encoding="utf-8")
             bmv2.mkdir()
             (bmv2 / "autogen.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
             (bmv2 / "autogen.sh").chmod(0o755)
@@ -437,11 +967,11 @@ class ToolchainBootstrapTests(unittest.TestCase):
             result = self.run_shell(
                 f"source {shlex.quote(str(BOOTSTRAP))}; "
                 f"SRC_ROOT={shlex.quote(str(temporary_path))}; LOG_ROOT={shlex.quote(str(log_root))}; "
-                f"PREFIX={shlex.quote(str(temporary_path / 'prefix'))}; mkdir -p \"$LOG_ROOT\"; build_bmv2"
+                f"PREFIX={shlex.quote(str(prefix))}; mkdir -p \"$LOG_ROOT\"; apply_bmv2_boost_compat_patch() {{ :; }}; build_bmv2"
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue((log_root / "behavioral-model-build.log").is_file())
-            self.assertFalse((temporary_path / "prefix" / "bin" / "simple_switch_grpc").exists())
+            self.assertFalse((prefix / "bin" / "simple_switch_grpc").exists())
 
         with tempfile.TemporaryDirectory() as temporary:
             temporary_path = Path(temporary)

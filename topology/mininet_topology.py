@@ -24,6 +24,11 @@ def expected_interface_pairs(config: LabConfig) -> list[tuple[int, str]]:
     ]
 
 
+def switch_dpid(config: LabConfig) -> str:
+    """Return Mininet's required 16-digit hexadecimal datapath identifier."""
+    return f"{config.device_id:016x}"
+
+
 def _load_mininet():
     try:
         from mininet.cli import CLI
@@ -48,7 +53,7 @@ def _load_mininet():
 def build_network(config: LabConfig):
     CLI, TCLink, Mininet, Host, BMv2PortOwner = _load_mininet()
     network = Mininet(controller=None, switch=BMv2PortOwner, host=Host, link=TCLink, autoSetMacs=False)
-    switch = network.addSwitch(config.switch_name)
+    switch = network.addSwitch(config.switch_name, dpid=switch_dpid(config))
     for spec in sorted(config.hosts, key=lambda item: item.port):
         host = network.addHost(spec.name, ip="0.0.0.0", mac=spec.mac)
         network.addLink(host, switch, port2=spec.port)
@@ -71,13 +76,22 @@ def run_lab(pipeline_json: Path, log_dir: Path, interactive: bool) -> int:
             cli(network)
         return 0
     finally:
+        cleanup_errors: list[str] = []
         for spec in config.hosts:
             try:
                 cleanup_host(network.get(spec.name), spec)
-            except Exception:
-                pass
-        stop_switch(switch_process)
-        network.stop()
+            except Exception as error:
+                cleanup_errors.append(f"host cleanup {spec.name}: {error}")
+        try:
+            stop_switch(switch_process)
+        except Exception as error:
+            cleanup_errors.append(f"switch cleanup: {error}")
+        try:
+            network.stop()
+        except Exception as error:
+            cleanup_errors.append(f"Mininet cleanup: {error}")
+        if cleanup_errors:
+            raise RuntimeError("; ".join(cleanup_errors))
 
 
 def main() -> int:
