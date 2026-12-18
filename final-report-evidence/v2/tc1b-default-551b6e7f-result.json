@@ -1,0 +1,1560 @@
+{
+  "cases": {
+    "TC1b": {
+      "ablation_summary": {
+        "highest_passed_rps": 400,
+        "max_backend_share_deviation_pp": 28.21,
+        "passed_rungs": [
+          200,
+          400
+        ],
+        "passed_tc01_ladder_rungs": [],
+        "peak_attempted_rps": 4104.0,
+        "peak_backends_cpu_pct": 2.4,
+        "peak_bmv2_cpu_pct": 135.8,
+        "peak_http_sent_rps": 1150.0,
+        "peak_successful_rps": 400.0,
+        "total_backend_listen_drops": 0,
+        "total_backend_listen_overflows": 0,
+        "total_client_syn_retrans": 78347,
+        "total_rungs": 14
+      },
+      "harness": {
+        "backend": "C epoll single-thread HTTP/1.0, listen(4096), RLIMIT_NOFILE=65536",
+        "client": "C epoll open-loop HTTP/1.0 Connection:close, WORKER_LIMIT=2048/client (6144 total)",
+        "hash_algorithm_changed": false,
+        "namespace_sysctl": "net.ipv4.ip_local_port_range=10000 65535, tcp_tw_reuse=1, somaxconn=4096 (Mininet netns only)",
+        "p4_pipeline_changed": false
+      },
+      "schema": "p4-tc1b-v1",
+      "stages": [
+        {
+          "attempted": 600,
+          "attempted_rps": 200.0,
+          "backend_share_pct": {
+            "s1": 33.33,
+            "s2": 34.5,
+            "s3": 32.17
+          },
+          "failure_counts": {},
+          "http_sent": 600,
+          "http_sent_rps": 200.0,
+          "max_share_deviation_pp": 1.17,
+          "p50_ms": 2.233,
+          "p95_ms": 2.525,
+          "p99_ms": 2.666,
+          "planned": 600,
+          "status": "PASS",
+          "successes_by_backend": {
+            "s1": 200,
+            "s2": 207,
+            "s3": 193
+          },
+          "successful": 600,
+          "successful_per_stage_second": 200.0,
+          "target_rps": 200,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 0,
+              "TCPTimeouts": 0
+            },
+            "backends_cpu_pct": 0.8,
+            "bmv2_cpu_pct": 53.3,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 0,
+              "TCPTimeouts": 0
+            },
+            "wall_seconds": 4.969
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 1200,
+          "attempted_rps": 400.0,
+          "backend_share_pct": {
+            "s1": 33.33,
+            "s2": 35.0,
+            "s3": 31.67
+          },
+          "failure_counts": {},
+          "http_sent": 1200,
+          "http_sent_rps": 400.0,
+          "max_share_deviation_pp": 1.67,
+          "p50_ms": 569.416,
+          "p95_ms": 881.929,
+          "p99_ms": 885.697,
+          "planned": 1200,
+          "status": "PASS",
+          "successes_by_backend": {
+            "s1": 400,
+            "s2": 420,
+            "s3": 380
+          },
+          "successful": 1200,
+          "successful_per_stage_second": 400.0,
+          "target_rps": 400,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 0,
+              "TCPTimeouts": 0
+            },
+            "backends_cpu_pct": 1.4,
+            "bmv2_cpu_pct": 93.1,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 0,
+              "TCPTimeouts": 0
+            },
+            "wall_seconds": 5.771
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 1800,
+          "attempted_rps": 600.0,
+          "backend_share_pct": {
+            "s1": 32.8,
+            "s2": 33.16,
+            "s3": 34.04
+          },
+          "failure_counts": {
+            "timeout": 669
+          },
+          "http_sent": 1604,
+          "http_sent_rps": 534.67,
+          "max_share_deviation_pp": 0.71,
+          "p50_ms": 1180.228,
+          "p95_ms": 1448.353,
+          "p99_ms": 1480.232,
+          "planned": 1800,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 371,
+            "s2": 375,
+            "s3": 385
+          },
+          "successful": 1131,
+          "successful_per_stage_second": 377.0,
+          "target_rps": 600,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 138,
+              "TCPTimeouts": 134
+            },
+            "backends_cpu_pct": 2.0,
+            "bmv2_cpu_pct": 97.1,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 196,
+              "TCPTimeouts": 224
+            },
+            "wall_seconds": 6.475
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 2400,
+          "attempted_rps": 800.0,
+          "backend_share_pct": {
+            "s1": 33.87,
+            "s2": 33.65,
+            "s3": 32.48
+          },
+          "failure_counts": {
+            "timeout": 1467
+          },
+          "http_sent": 1947,
+          "http_sent_rps": 649.0,
+          "max_share_deviation_pp": 0.86,
+          "p50_ms": 1236.608,
+          "p95_ms": 1466.035,
+          "p99_ms": 1483.923,
+          "planned": 2400,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 316,
+            "s2": 314,
+            "s3": 303
+          },
+          "successful": 933,
+          "successful_per_stage_second": 311.0,
+          "target_rps": 800,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 375,
+              "TCPTimeouts": 383
+            },
+            "backends_cpu_pct": 1.7,
+            "bmv2_cpu_pct": 99.0,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 453,
+              "TCPTimeouts": 626
+            },
+            "wall_seconds": 6.477
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 3000,
+          "attempted_rps": 1000.0,
+          "backend_share_pct": {
+            "s1": 36.05,
+            "s2": 33.33,
+            "s3": 30.62
+          },
+          "failure_counts": {
+            "timeout": 2337
+          },
+          "http_sent": 2246,
+          "http_sent_rps": 748.67,
+          "max_share_deviation_pp": 2.71,
+          "p50_ms": 1178.804,
+          "p95_ms": 1476.4,
+          "p99_ms": 1496.705,
+          "planned": 3000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 239,
+            "s2": 221,
+            "s3": 203
+          },
+          "successful": 663,
+          "successful_per_stage_second": 221.0,
+          "target_rps": 1000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 640,
+              "TCPTimeouts": 665
+            },
+            "backends_cpu_pct": 1.9,
+            "bmv2_cpu_pct": 107.6,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 754,
+              "TCPTimeouts": 1271
+            },
+            "wall_seconds": 6.478
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 6000,
+          "attempted_rps": 2000.0,
+          "backend_share_pct": {
+            "s1": 35.52,
+            "s2": 33.43,
+            "s3": 31.04
+          },
+          "failure_counts": {
+            "timeout": 5665
+          },
+          "http_sent": 3316,
+          "http_sent_rps": 1105.33,
+          "max_share_deviation_pp": 2.29,
+          "p50_ms": 996.036,
+          "p95_ms": 1492.143,
+          "p99_ms": 1502.696,
+          "planned": 6000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 119,
+            "s2": 112,
+            "s3": 104
+          },
+          "successful": 335,
+          "successful_per_stage_second": 111.67,
+          "target_rps": 2000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 2738,
+              "TCPTimeouts": 2835
+            },
+            "backends_cpu_pct": 1.9,
+            "bmv2_cpu_pct": 115.1,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 2685,
+              "TCPTimeouts": 3622
+            },
+            "wall_seconds": 6.471
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 9000,
+          "attempted_rps": 3000.0,
+          "backend_share_pct": {
+            "s1": 51.02,
+            "s2": 28.57,
+            "s3": 20.41
+          },
+          "failure_counts": {
+            "timeout": 8902
+          },
+          "http_sent": 3450,
+          "http_sent_rps": 1150.0,
+          "max_share_deviation_pp": 17.69,
+          "p50_ms": 1426.502,
+          "p95_ms": 1499.843,
+          "p99_ms": 1502.936,
+          "planned": 9000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 50,
+            "s2": 28,
+            "s3": 20
+          },
+          "successful": 98,
+          "successful_per_stage_second": 32.67,
+          "target_rps": 3000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 4409,
+              "TCPTimeouts": 4510
+            },
+            "backends_cpu_pct": 2.3,
+            "bmv2_cpu_pct": 135.8,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 5554,
+              "TCPTimeouts": 7416
+            },
+            "wall_seconds": 6.48
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12000,
+          "attempted_rps": 4000.0,
+          "backend_share_pct": {
+            "s1": 45.45,
+            "s2": 36.36,
+            "s3": 18.18
+          },
+          "failure_counts": {
+            "timeout": 11934
+          },
+          "http_sent": 3189,
+          "http_sent_rps": 1063.0,
+          "max_share_deviation_pp": 15.15,
+          "p50_ms": 1459.007,
+          "p95_ms": 1499.951,
+          "p99_ms": 1509.157,
+          "planned": 12000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 30,
+            "s2": 24,
+            "s3": 12
+          },
+          "successful": 66,
+          "successful_per_stage_second": 22.0,
+          "target_rps": 4000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 3957,
+              "TCPTimeouts": 4110
+            },
+            "backends_cpu_pct": 2.2,
+            "bmv2_cpu_pct": 135.6,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 8813,
+              "TCPTimeouts": 11487
+            },
+            "wall_seconds": 6.476
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12288,
+          "attempted_rps": 4096.0,
+          "backend_share_pct": {
+            "s1": 33.93,
+            "s2": 42.86,
+            "s3": 23.21
+          },
+          "failure_counts": {
+            "generator_miss": 2712,
+            "timeout": 12232
+          },
+          "http_sent": 2711,
+          "http_sent_rps": 903.67,
+          "max_share_deviation_pp": 10.12,
+          "p50_ms": 1469.054,
+          "p95_ms": 1499.519,
+          "p99_ms": 1502.147,
+          "planned": 15000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 19,
+            "s2": 24,
+            "s3": 13
+          },
+          "successful": 56,
+          "successful_per_stage_second": 18.67,
+          "target_rps": 5000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 2899,
+              "TCPTimeouts": 3219
+            },
+            "backends_cpu_pct": 2.1,
+            "bmv2_cpu_pct": 135.6,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 9584,
+              "TCPTimeouts": 11957
+            },
+            "wall_seconds": 6.217
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12288,
+          "attempted_rps": 4096.0,
+          "backend_share_pct": {},
+          "failure_counts": {
+            "generator_miss": 5712,
+            "timeout": 12288
+          },
+          "http_sent": 2357,
+          "http_sent_rps": 785.67,
+          "max_share_deviation_pp": null,
+          "p50_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "planned": 18000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 0,
+            "s2": 0,
+            "s3": 0
+          },
+          "successful": 0,
+          "successful_per_stage_second": 0.0,
+          "target_rps": 6000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 1978,
+              "TCPTimeouts": 2523
+            },
+            "backends_cpu_pct": 2.3,
+            "bmv2_cpu_pct": 135.1,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 9936,
+              "TCPTimeouts": 12712
+            },
+            "wall_seconds": 6.012
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12288,
+          "attempted_rps": 4096.0,
+          "backend_share_pct": {
+            "s1": 61.54,
+            "s2": 23.08,
+            "s3": 15.38
+          },
+          "failure_counts": {
+            "generator_miss": 8712,
+            "timeout": 12275
+          },
+          "http_sent": 2249,
+          "http_sent_rps": 749.67,
+          "max_share_deviation_pp": 28.21,
+          "p50_ms": 1501.888,
+          "p95_ms": 1512.858,
+          "p99_ms": 1512.858,
+          "planned": 21000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 8,
+            "s2": 3,
+            "s3": 2
+          },
+          "successful": 13,
+          "successful_per_stage_second": 4.33,
+          "target_rps": 7000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 1774,
+              "TCPTimeouts": 2146
+            },
+            "backends_cpu_pct": 2.0,
+            "bmv2_cpu_pct": 135.2,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 10047,
+              "TCPTimeouts": 12369
+            },
+            "wall_seconds": 5.872
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12288,
+          "attempted_rps": 4096.0,
+          "backend_share_pct": {},
+          "failure_counts": {
+            "generator_miss": 11712,
+            "timeout": 12288
+          },
+          "http_sent": 2318,
+          "http_sent_rps": 772.67,
+          "max_share_deviation_pp": null,
+          "p50_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "planned": 24000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 0,
+            "s2": 0,
+            "s3": 0
+          },
+          "successful": 0,
+          "successful_per_stage_second": 0.0,
+          "target_rps": 8000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 2215,
+              "TCPTimeouts": 2441
+            },
+            "backends_cpu_pct": 2.4,
+            "bmv2_cpu_pct": 134.5,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 9977,
+              "TCPTimeouts": 11734
+            },
+            "wall_seconds": 5.756
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12312,
+          "attempted_rps": 4104.0,
+          "backend_share_pct": {
+            "s1": 42.31,
+            "s2": 38.46,
+            "s3": 19.23
+          },
+          "failure_counts": {
+            "generator_miss": 14688,
+            "timeout": 12286
+          },
+          "http_sent": 2195,
+          "http_sent_rps": 731.67,
+          "max_share_deviation_pp": 14.1,
+          "p50_ms": 572.517,
+          "p95_ms": 1473.365,
+          "p99_ms": 1483.613,
+          "planned": 27000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 11,
+            "s2": 10,
+            "s3": 5
+          },
+          "successful": 26,
+          "successful_per_stage_second": 8.67,
+          "target_rps": 9000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 1904,
+              "TCPTimeouts": 2302
+            },
+            "backends_cpu_pct": 2.3,
+            "bmv2_cpu_pct": 131.4,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 10126,
+              "TCPTimeouts": 11927
+            },
+            "wall_seconds": 6.011
+          },
+          "window_seconds": 3
+        },
+        {
+          "attempted": 12298,
+          "attempted_rps": 4099.33,
+          "backend_share_pct": {
+            "s1": 43.75,
+            "s2": 31.25,
+            "s3": 25.0
+          },
+          "failure_counts": {
+            "generator_miss": 17702,
+            "timeout": 12282
+          },
+          "http_sent": 2089,
+          "http_sent_rps": 696.33,
+          "max_share_deviation_pp": 10.42,
+          "p50_ms": 634.762,
+          "p95_ms": 1503.482,
+          "p99_ms": 1503.482,
+          "planned": 30000,
+          "status": "NOT_REACHED",
+          "successes_by_backend": {
+            "s1": 7,
+            "s2": 5,
+            "s3": 4
+          },
+          "successful": 16,
+          "successful_per_stage_second": 5.33,
+          "target_rps": 10000,
+          "telemetry": {
+            "backend_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 1770,
+              "TCPTimeouts": 2231
+            },
+            "backends_cpu_pct": 2.2,
+            "bmv2_cpu_pct": 125.2,
+            "client_netstat_delta": {
+              "ListenDrops": 0,
+              "ListenOverflows": 0,
+              "TCPReqQFullDrop": 0,
+              "TCPSynRetrans": 10222,
+              "TCPTimeouts": 11488
+            },
+            "wall_seconds": 6.229
+          },
+          "window_seconds": 3
+        }
+      ],
+      "status": "PARTIAL_PASS_SATURATION_PROVEN"
+    }
+  },
+  "cleanup": {
+    "cleanup_errors": [],
+    "lingering_capture_pids": [],
+    "lingering_interfaces": [],
+    "lingering_service_pids": [],
+    "lingering_switches": []
+  },
+  "finished_at": "2026-12-17T04:33:59.995608+00:00",
+  "host_dumps": {
+    "c1": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/c1-network.txt",
+    "c2": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/c2-network.txt",
+    "c3": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/c3-network.txt",
+    "probe": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/probe-network.txt",
+    "s1": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/s1-network.txt",
+    "s2": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/s2-network.txt",
+    "s3": "/home/cuong/CNMKLT-case1b-bottleneck/artifacts/tc1b-runtime/551b6e7f924d4f7ba7af76262db75f4e/s3-network.txt"
+  },
+  "initial_bucket_snapshot": {
+    "allocation_by_dip": {
+      "10.0.0.11": 64,
+      "10.0.0.12": 64,
+      "10.0.0.13": 64
+    },
+    "entries": 205,
+    "expected_backend_dips": [
+      "10.0.0.11",
+      "10.0.0.12",
+      "10.0.0.13"
+    ]
+  },
+  "phase": "TC1b-bottleneck-isolation",
+  "pipeline": {
+    "bmv2_json_sha256": "559cf0631a5c1ee558ba0fc70d51e7774d43f81682b243c2c7066dcb51bf05e3",
+    "device_id": 1,
+    "p4info_sha256": "d40505bcb17dba2d7c2a8d7fd3c082872ba53423c0bc252319c742827ff73b17"
+  },
+  "post_traffic_readback_entries": 205,
+  "protected_ovs_comparison": {
+    "after_digest": "5b26836be66399ae0054f92a085e368c280110a52bf4f9355411e455d70bd52c",
+    "before_digest": "5b26836be66399ae0054f92a085e368c280110a52bf4f9355411e455d70bd52c",
+    "protected_after": {
+      "s1": {
+        "interface_index": "6",
+        "present": true
+      },
+      "s2": {
+        "interface_index": "8",
+        "present": true
+      },
+      "s3": {
+        "interface_index": "7",
+        "present": true
+      },
+      "s4": {
+        "interface_index": "5",
+        "present": true
+      }
+    },
+    "protected_before": {
+      "s1": {
+        "interface_index": "6",
+        "present": true
+      },
+      "s2": {
+        "interface_index": "8",
+        "present": true
+      },
+      "s3": {
+        "interface_index": "7",
+        "present": true
+      },
+      "s4": {
+        "interface_index": "5",
+        "present": true
+      }
+    },
+    "status": "PASS"
+  },
+  "receipt": {
+    "artifact_sha256": {
+      "controller_config": "b09b9820c544f71a4c1888c2ca78e43c1a5bd6fe0c810b9f2fb618ad52e6dd29",
+      "manifest": "46f21a0656b38c0d72d22d20e217fc562b9baab2f11d04391bcde8c969832beb",
+      "p4info": "d40505bcb17dba2d7c2a8d7fd3c082872ba53423c0bc252319c742827ff73b17",
+      "pipeline_json": "559cf0631a5c1ee558ba0fc70d51e7774d43f81682b243c2c7066dcb51bf05e3"
+    },
+    "case": "TC1b-bottleneck-isolation",
+    "consumption_receipt": "artifacts/tc1b-preflight-consumed/551b6e7f924d4f7ba7af76262db75f4e-1abfea7e79bf3c72c6d6eb8033bf55046a307e552cc8a5dfd2e1c3953630387b.json",
+    "controller_source_sha256": {
+      "controller/__init__.py": "f94eb78e687d3b65120e28fab01d2c17d5772cced36e95daf633e6d6ab92aca3",
+      "controller/checksum.py": "1177bbf686ab1dec19c4a83378298543f7c7f94282518fba8a062786f12bc1b1",
+      "controller/cli.py": "9f69623d77a83f3ba7c27a44e96f7bff2713fd08e39a465dd021335cc58359df",
+      "controller/config.py": "6c045f703fdf7e4728f61d7dfb72575fd091de19d78c37fbfa15613745e174ae",
+      "controller/desired_state.py": "837370d6f6fd160809be51632011189f5f0707b39f8b540b4749162aef8d6f03",
+      "controller/health.py": "92fe2719b6cfbd3eaac33739e9c87711924a08856a3809f4edacb52aedf9c903",
+      "controller/journal.py": "8d850005f0dcabfd03e85d16495cb4830f41e031805e8d28e353272b2cf2e738",
+      "controller/models.py": "034058cec9ad857bc800baec184d5be6feca62da09d14e0c4350a36a18d70465",
+      "controller/p4info.py": "c36a29f11777f390b44561812212b5f929c4965081709c9d57316f4819017809",
+      "controller/p4runtime_transport.py": "4eca26cbb7223b57f32e0bd1f203f190795095c57dbf603c791a30293e6c2aa1",
+      "controller/pipeline.py": "66caff12b624c965353c15b8bee5e48972090683e34fa2faccfb410b026685c3",
+      "controller/reconciler.py": "31cd0507e31791935f78bb8234cabf915e94f585db6852ab999face24822238b",
+      "controller/transport.py": "db21fd69ee5d30d787421557a9cf781374b2028909e1edfba14753478a55e6c4"
+    },
+    "device_id": 1,
+    "expected_interfaces": [
+      "lb-eth1",
+      "lb-eth2",
+      "lb-eth3",
+      "lb-eth4",
+      "lb-eth5",
+      "lb-eth6",
+      "lb-eth7"
+    ],
+    "fast_backend_sha256": "301756f2ee6a9a6338096788220e00d00b0f88550a95f263ca674ce9aa501ad0",
+    "fast_client_sha256": "3893932ef3419d5911137cb5eb16ab1fda5d042b7f8154d39516853781c7a439",
+    "fresh_revalidation": {
+      "capabilities": {
+        "cap_eff": "000001ffffffffff",
+        "cap_net_admin": true,
+        "euid": 0,
+        "raw": {
+          "CapEff": "000001ffffffffff",
+          "CapPrm": "000001ffffffffff",
+          "NoNewPrivs": "0"
+        }
+      },
+      "collisions": {
+        "collisions": {
+          "bmv2_processes": [],
+          "control_listeners": [],
+          "interfaces": [],
+          "namespaces": [],
+          "switch_name": []
+        },
+        "commands": {
+          "interfaces": {
+            "command": [
+              "ip",
+              "-o",
+              "link",
+              "show"
+            ],
+            "interfaces": {
+              "enp2s0": "2",
+              "lo": "1",
+              "ovs-system": "4",
+              "s1": "6",
+              "s2": "8",
+              "s3": "7",
+              "s4": "5",
+              "tailscale0": "31",
+              "wlp1s0": "3"
+            },
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp2s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000\\    link/ether 28:f1:0e:1f:a4:ec brd ff:ff:ff:ff:ff:ff\n3: wlp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000\\    link/ether a0:d3:7a:95:5f:60 brd ff:ff:ff:ff:ff:ff\\    altname wlxa0d37a955f60\n4: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 82:d3:ee:6e:a6:f3 brd ff:ff:ff:ff:ff:ff\n5: s4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether ae:3f:f1:ed:8c:4a brd ff:ff:ff:ff:ff:ff\n6: s1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 96:c7:cd:88:53:44 brd ff:ff:ff:ff:ff:ff\n7: s3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether de:a2:d5:e4:40:49 brd ff:ff:ff:ff:ff:ff\n8: s2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 26:65:46:ad:a2:46 brd ff:ff:ff:ff:ff:ff\n31: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500\\    link/none \n"
+          },
+          "listeners": {
+            "command": [
+              "ss",
+              "-ltnp"
+            ],
+            "listeners": [],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "State  Recv-Q Send-Q                          Local Address:Port  Peer Address:PortProcess                                                 \nLISTEN 0      5                                   127.0.0.1:8082       0.0.0.0:*    users:((\"python\",pid=89089,fd=3))                      \nLISTEN 0      5                                   127.0.0.1:8081       0.0.0.0:*    users:((\"python\",pid=72499,fd=3))                      \nLISTEN 0      511                                   0.0.0.0:20128      0.0.0.0:*    users:((\"next-server (v1\",pid=73563,fd=21))            \nLISTEN 0      4096                            127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=428,fd=17))              \nLISTEN 0      5                                     0.0.0.0:8090       0.0.0.0:*    users:((\"python\",pid=92011,fd=3))                      \nLISTEN 0      2048                                  0.0.0.0:8000       0.0.0.0:*    users:((\"python\",pid=91129,fd=13))                     \nLISTEN 0      4096                 100.106.64.21%tailscale0:48138      0.0.0.0:*    users:((\"tailscaled\",pid=79898,fd=32))                 \nLISTEN 0      4096                               127.0.0.54:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=428,fd=19))              \nLISTEN 0      4096                                  0.0.0.0:22         0.0.0.0:*    users:((\"sshd\",pid=1795,fd=3),(\"systemd\",pid=1,fd=191))\nLISTEN 0      2048                                  0.0.0.0:8888       0.0.0.0:*    users:((\"python\",pid=98128,fd=12))                     \nLISTEN 0      2048                                  0.0.0.0:8787       0.0.0.0:*    users:((\"python\",pid=91560,fd=6))                      \nLISTEN 0      128                                   0.0.0.0:8791       0.0.0.0:*    users:((\"auto-rewards\",pid=110912,fd=12))              \nLISTEN 0      2048                                  0.0.0.0:8790       0.0.0.0:*    users:((\"uvicorn\",pid=105185,fd=18))                   \nLISTEN 0      5                                   127.0.0.1:8899       0.0.0.0:*    users:((\"python3\",pid=73506,fd=3))                     \nLISTEN 0      4096                                127.0.0.1:631        0.0.0.0:*    users:((\"cupsd\",pid=68632,fd=7))                       \nLISTEN 0      4096                                    [::1]:631           [::]:*    users:((\"cupsd\",pid=68632,fd=6))                       \nLISTEN 0      4096                                     [::]:22            [::]:*    users:((\"sshd\",pid=1795,fd=4),(\"systemd\",pid=1,fd=192))\nLISTEN 0      4096   [fd7a:115c:a1e0::6535:4016]%tailscale0:33853         [::]:*    users:((\"tailscaled\",pid=79898,fd=33))                 \n"
+          },
+          "namespaces": {
+            "command": [
+              "ip",
+              "netns",
+              "list"
+            ],
+            "namespaces": [],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": ""
+          },
+          "processes": {
+            "command": [
+              "ps",
+              "-eo",
+              "pid=,lstart=,args="
+            ],
+            "processes": [],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "      1 Mon Dec 14 22:12:36 2026 /usr/lib/systemd/systemd --switched-root --system --deserialize=57 splash\n      2 Mon Dec 14 22:12:36 2026 [kthreadd]\n      3 Mon Dec 14 22:12:36 2026 [pool_workqueue_release]\n      4 Mon Dec 14 22:12:36 2026 [kworker/R-rcu_gp]\n      5 Mon Dec 14 22:12:36 2026 [kworker/R-sync_wq]\n      6 Mon Dec 14 22:12:36 2026 [kworker/R-kvfree_rcu_reclaim]\n      7 Mon Dec 14 22:12:36 2026 [kworker/R-slub_flushwq]\n      8 Mon Dec 14 22:12:36 2026 [kworker/R-netns]\n     10 Mon Dec 14 22:12:36 2026 [kworker/0:0H-kblockd]\n     13 Mon Dec 14 22:12:36 2026 [kworker/R-mm_percpu_wq]\n     14 Mon Dec 14 22:12:36 2026 [ksoftirqd/0]\n     15 Mon Dec 14 22:12:36 2026 [rcu_preempt]\n     16 Mon Dec 14 22:12:36 2026 [rcu_exp_par_gp_kthread_worker/0]\n     17 Mon Dec 14 22:12:36 2026 [rcu_exp_gp_kthread_worker]\n     18 Mon Dec 14 22:12:36 2026 [migration/0]\n     19 Mon Dec 14 22:12:36 2026 [kprobe-optimizer]\n     20 Mon Dec 14 22:12:36 2026 [idle_inject/0]\n     21 Mon Dec 14 22:12:36 2026 [cpuhp/0]\n     22 Mon Dec 14 22:12:36 2026 [cpuhp/1]\n     23 Mon Dec 14 22:12:36 2026 [idle_inject/1]\n     24 Mon Dec 14 22:12:36 2026 [migration/1]\n     25 Mon Dec 14 22:12:36 2026 [ksoftirqd/1]\n     27 Mon Dec 14 22:12:36 2026 [kworker/1:0H-kblockd]\n     28 Mon Dec 14 22:12:36 2026 [cpuhp/2]\n     29 Mon Dec 14 22:12:36 2026 [idle_inject/2]\n     30 Mon Dec 14 22:12:36 2026 [migration/2]\n     31 Mon Dec 14 22:12:36 2026 [ksoftirqd/2]\n     34 Mon Dec 14 22:12:36 2026 [cpuhp/3]\n     35 Mon Dec 14 22:12:36 2026 [idle_inject/3]\n     36 Mon Dec 14 22:12:36 2026 [migration/3]\n     37 Mon Dec 14 22:12:36 2026 [ksoftirqd/3]\n     39 Mon Dec 14 22:12:36 2026 [kworker/3:0H-kblockd]\n     40 Mon Dec 14 22:12:36 2026 [kdevtmpfs]\n     41 Mon Dec 14 22:12:36 2026 [kworker/R-inet_frag_wq]\n     42 Mon Dec 14 22:12:36 2026 [rcu_tasks_kthread]\n     43 Mon Dec 14 22:12:36 2026 [rcu_tasks_rude_kthread]\n     44 Mon Dec 14 22:12:36 2026 [kauditd]\n     45 Mon Dec 14 22:12:36 2026 [khungtaskd]\n     46 Mon Dec 14 22:12:36 2026 [oom_reaper]\n     49 Mon Dec 14 22:12:36 2026 [kworker/R-writeback]\n     51 Mon Dec 14 22:12:36 2026 [kcompactd0]\n     52 Mon Dec 14 22:12:36 2026 [ksmd]\n     53 Mon Dec 14 22:12:36 2026 [khugepaged]\n     54 Mon Dec 14 22:12:36 2026 [kworker/R-kblockd]\n     55 Mon Dec 14 22:12:36 2026 [kworker/R-blkcg_punt_bio]\n     56 Mon Dec 14 22:12:36 2026 [kworker/R-kintegrityd]\n     57 Mon Dec 14 22:12:36 2026 [irq/9-acpi]\n     60 Mon Dec 14 22:12:36 2026 [kworker/R-tpm_dev_wq]\n     61 Mon Dec 14 22:12:36 2026 [kworker/R-ata_sff]\n     62 Mon Dec 14 22:12:36 2026 [kworker/R-md_bitmap]\n     63 Mon Dec 14 22:12:36 2026 [kworker/R-md_llbitmap_io]\n     64 Mon Dec 14 22:12:36 2026 [kworker/R-md_llbitmap_unplug]\n     65 Mon Dec 14 22:12:36 2026 [kworker/R-edac-poller]\n     66 Mon Dec 14 22:12:36 2026 [kworker/R-devfreq_wq]\n     68 Mon Dec 14 22:12:36 2026 [watchdogd]\n     69 Mon Dec 14 22:12:36 2026 [kworker/R-quota_events_unbound]\n     70 Mon Dec 14 22:12:36 2026 [kswapd0]\n     71 Mon Dec 14 22:12:36 2026 [ecryptfs-kthread]\n     72 Mon Dec 14 22:12:36 2026 [kworker/R-kthrotld]\n     73 Mon Dec 14 22:12:36 2026 [kworker/R-acpi_thermal_pm]\n     75 Mon Dec 14 22:12:36 2026 [hwrng]\n     76 Mon Dec 14 22:12:36 2026 [kworker/R-mld]\n     77 Mon Dec 14 22:12:36 2026 [kworker/R-ipv6_addrconf]\n     78 Mon Dec 14 22:12:36 2026 [kworker/R-kstrp]\n     92 Mon Dec 14 22:12:36 2026 [kworker/R-charger_manager]\n    285 Mon Dec 14 22:12:37 2026 [scsi_eh_0]\n    286 Mon Dec 14 22:12:37 2026 [kworker/R-scsi_tmf_0]\n    287 Mon Dec 14 22:12:37 2026 [scsi_eh_1]\n    288 Mon Dec 14 22:12:37 2026 [kworker/R-scsi_tmf_1]\n    292 Mon Dec 14 22:12:38 2026 [irq/51-DLLC6C2:00]\n    295 Mon Dec 14 22:12:38 2026 [kworker/2:1H-kblockd]\n    296 Mon Dec 14 22:12:38 2026 [kworker/1:1H-kblockd]\n    300 Mon Dec 14 22:12:39 2026 [kworker/2:2H-kblockd]\n    301 Mon Dec 14 22:12:39 2026 [kworker/0:1H-kblockd]\n    302 Mon Dec 14 22:12:39 2026 [kworker/R-rmi4-poller]\n    303 Mon Dec 14 22:12:39 2026 [irq/129-i2c_hid_acpi]\n    308 Mon Dec 14 22:12:39 2026 [kworker/3:1H-kblockd]\n    327 Mon Dec 14 22:12:40 2026 [jbd2/sda3-8]\n    328 Mon Dec 14 22:12:40 2026 [kworker/R-ext4-rsv-conversion]\n    382 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-journald\n    427 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-oomd\n    428 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-resolved\n    432 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-udevd\n    436 Mon Dec 14 22:12:41 2026 [psimon]\n    559 Mon Dec 14 22:12:43 2026 [irq/135-mei_me]\n    571 Mon Dec 14 22:12:43 2026 [kworker/R-cfg80211]\n    619 Mon Dec 14 22:12:43 2026 [irq/137-iwlwifi]\n    950 Mon Dec 14 22:12:44 2026 ovsdb-server /etc/openvswitch/conf.db -vconsole:emer -vsyslog:err -vfile:info --remote=punix:/var/run/openvswitch/db.sock --private-key=db:Open_vSwitch,SSL,private_key --certificate=db:Open_vSwitch,SSL,certificate --bootstrap-ca-cert=db:Open_vSwitch,SSL,ca_cert --no-chdir --log-file=/var/log/openvswitch/ovsdb-server.log --pidfile=/var/run/openvswitch/ovsdb-server.pid --detach\n    978 Mon Dec 14 22:12:45 2026 [kworker/R-kmemstick]\n    986 Mon Dec 14 22:12:45 2026 [kworker/R-ttm]\n    989 Mon Dec 14 22:12:45 2026 [card1-crtc0]\n    990 Mon Dec 14 22:12:45 2026 [card1-crtc1]\n    992 Mon Dec 14 22:12:45 2026 [card1-crtc2]\n   1085 Mon Dec 14 22:12:45 2026 ovs-vswitchd unix:/var/run/openvswitch/db.sock -vconsole:emer -vsyslog:err -vfile:info --mlockall --no-chdir --log-file=/var/log/openvswitch/ovs-vswitchd.log --pidfile=/var/run/openvswitch/ovs-vswitchd.pid --detach\n   1401 Mon Dec 14 22:12:47 2026 /bin/sh /usr/lib/systemd/scripts/chronyd-starter.sh -n -F 1\n   1403 Mon Dec 14 22:12:47 2026 @dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\n   1414 Mon Dec 14 22:12:47 2026 /usr/bin/python3 /usr/bin/networkd-dispatcher --run-startup-triggers\n   1422 Mon Dec 14 22:12:47 2026 /usr/lib/polkit-1/polkitd --no-debug --log-level=notice\n   1429 Mon Dec 14 22:12:47 2026 /usr/libexec/accounts-daemon\n   1430 Mon Dec 14 22:12:47 2026 /usr/sbin/cron -f -P\n   1431 Mon Dec 14 22:12:47 2026 /usr/libexec/switcheroo-control\n   1434 Mon Dec 14 22:12:47 2026 /usr/lib/systemd/systemd-logind\n   1435 Mon Dec 14 22:12:47 2026 /usr/sbin/thermald --systemd --dbus-enable --adaptive\n   1445 Mon Dec 14 22:12:47 2026 /usr/libexec/udisks2/udisksd\n   1490 Mon Dec 14 22:12:47 2026 /usr/sbin/rsyslogd -n -iNONE\n   1516 Mon Dec 14 22:12:48 2026 /usr/sbin/chronyd -n -F 1\n   1523 Mon Dec 14 22:12:48 2026 /usr/sbin/NetworkManager --no-daemon\n   1527 Mon Dec 14 22:12:48 2026 /usr/sbin/wpa_supplicant -u -s -O DIR=/run/wpa_supplicant GROUP=netdev\n   1545 Mon Dec 14 22:12:48 2026 /usr/sbin/chronyd -n -F 1\n   1616 Mon Dec 14 22:12:48 2026 /usr/sbin/ModemManager\n   1745 Mon Dec 14 22:12:48 2026 /usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal\n   1783 Mon Dec 14 22:12:49 2026 /usr/lib/systemd/systemd --user\n   1795 Mon Dec 14 22:12:49 2026 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups\n   1821 Mon Dec 14 22:12:49 2026 (sd-pam)\n   2060 Mon Dec 14 22:12:49 2026 /usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\n   2278 Mon Dec 14 22:12:51 2026 [krfcommd]\n   2661 Mon Dec 14 22:12:55 2026 /usr/libexec/colord\n   2785 Mon Dec 14 22:12:56 2026 /usr/libexec/upowerd\n   3291 Mon Dec 14 22:12:59 2026 /usr/libexec/power-profiles-daemon\n   3435 Mon Dec 14 22:13:04 2026 /usr/libexec/gcr-ssh-agent --base-dir /run/user/1000/gcr\n   3439 Mon Dec 14 22:13:04 2026 /usr/bin/ssh-agent -D -a /run/user/1000/gcr/.ssh\n   9845 Mon Dec 14 23:22:00 2026 [kworker/R-ib-comp-wq]\n   9846 Mon Dec 14 23:22:00 2026 [kworker/R-ib-comp-unb-wq]\n   9847 Mon Dec 14 23:22:00 2026 [kworker/R-ib_mcast]\n   9848 Mon Dec 14 23:22:00 2026 [kworker/R-ib_nl_sa_wq]\n  68632 Thu Dec 17 00:21:03 2026 /usr/sbin/cupsd -l\n  68634 Thu Dec 17 00:21:03 2026 /usr/sbin/cups-browsed\n  72499 Thu Dec 17 00:51:58 2026 /home/cuong/CNMKLT-project/.venv/bin/python -u /home/cuong/CNMKLT-project/services/backend_data/app.py --host 127.0.0.1 --port 8081 --backend-id cnmklt-backend-1\n  73506 Thu Dec 17 00:54:21 2026 /usr/bin/python3 -m http.server 8899 --bind 127.0.0.1 --directory /home/cuong/cachyos-expand\n  73511 Thu Dec 17 00:54:21 2026 /usr/bin/node /home/cuong/.npm-global/lib/node_modules/9router/cli.js --tray --skip-update\n  73563 Thu Dec 17 00:54:24 2026 next-server (v16.3.4)\n  78783 Thu Dec 17 00:59:42 2026 /usr/lib/snapd/snapd\n  79575 Thu Dec 17 00:59:50 2026 /usr/libexec/bluetooth/bluetoothd\n  79898 Thu Dec 17 00:59:52 2026 /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641\n  81547 Thu Dec 17 01:00:07 2026 avahi-daemon: running [cuong-dell-ubuntu.local]\n  81548 Thu Dec 17 01:00:07 2026 avahi-daemon: chroot helper\n  87807 Thu Dec 17 01:00:50 2026 /usr/bin/python3 /usr/bin/fail2ban-server -xf start\n  89089 Thu Dec 17 01:11:15 2026 /home/cuong/CNMKLT-project/.venv/bin/python -u /home/cuong/CNMKLT-project/services/health_endpoint/app.py --host 127.0.0.1 --port 8082 --data-host 127.0.0.1 --data-port 8081\n  91129 Thu Dec 17 01:29:15 2026 /home/cuong/Ezviz-Control/backend/.venv/bin/python /home/cuong/Ezviz-Control/backend/run.py\n  91560 Thu Dec 17 01:31:31 2026 /home/cuong/GGcolab-AI-local/.venv/bin/python -m uvicorn backend:app --host 0.0.0.0 --port 8787\n  91743 Thu Dec 17 01:32:49 2026 /usr/libexec/fwupd/fwupd\n  92011 Thu Dec 17 01:34:04 2026 /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -u /home/cuong/cnmklt-demo/server.py --host 0.0.0.0 --port 8090\n  95431 Thu Dec 17 01:50:03 2026 /usr/bin/gnome-keyring-daemon --start --foreground --components=secrets\n  95432 Thu Dec 17 01:50:03 2026 /usr/bin/gnome-keyring-daemon --foreground --components=pkcs11,secrets --control-directory=/run/user/1000/keyring\n  95669 Thu Dec 17 01:50:54 2026 /usr/libexec/rtkit-daemon\n  98128 Thu Dec 17 02:12:11 2026 /home/cuong/service-hub/.venv/bin/python /home/cuong/service-hub/app.py\n 105185 Thu Dec 17 02:59:47 2026 /home/cuong/ai-quota-hub/.venv/bin/python3 /home/cuong/ai-quota-hub/.venv/bin/uvicorn server.app:app --host 0.0.0.0 --port 8790\n 105233 Thu Dec 17 02:59:56 2026 [kworker/u17:0-rb_allocator]\n 110308 Thu Dec 17 03:11:25 2026 /home/cuong/ai-quota-hub/.venv/bin/python -m bot.telebot\n 110741 Thu Dec 17 03:16:04 2026 [psimon]\n 110912 Thu Dec 17 03:16:06 2026 /home/cuong/auto-rewards/auto-rewards\n 115726 Thu Dec 17 10:32:59 2026 [kworker/u16:3-netns]\n 115903 Thu Dec 17 10:39:20 2026 [kworker/u16:4-flush-8:0]\n 115904 Thu Dec 17 10:39:43 2026 sshd-session: cuong [priv]\n 115939 Thu Dec 17 10:39:43 2026 sshd-session: cuong@pts/0\n 115940 Thu Dec 17 10:39:43 2026 -bash\n 134871 Thu Dec 17 10:55:56 2026 [kworker/2:1-events]\n 135056 Thu Dec 17 10:58:05 2026 [kworker/1:0-events]\n 140426 Thu Dec 17 11:08:08 2026 [kworker/u16:1-events_power_efficient]\n 142717 Thu Dec 17 11:14:18 2026 [kworker/u16:2-events_power_efficient]\n 142890 Thu Dec 17 11:18:22 2026 [kworker/u17:2-rb_allocator]\n 142891 Thu Dec 17 11:18:24 2026 [kworker/0:1-events]\n 143060 Thu Dec 17 11:20:32 2026 [kworker/3:1-cgroup_free]\n 143637 Thu Dec 17 11:24:24 2026 [kworker/0:2-events]\n 143699 Thu Dec 17 11:25:04 2026 [kworker/2:0-cgroup_free]\n 143743 Thu Dec 17 11:26:19 2026 [kworker/3:0-mm_percpu_wq]\n 143744 Thu Dec 17 11:26:43 2026 [kworker/1:2-events]\n 143858 Thu Dec 17 11:27:30 2026 [kworker/u16:0-flush-8:0]\n 143960 Thu Dec 17 11:30:36 2026 [kworker/2:2-events]\n 144002 Thu Dec 17 11:30:51 2026 [kworker/0:0-events]\n 144216 Thu Dec 17 11:31:30 2026 [kworker/3:2-events]\n 144321 Thu Dec 17 11:32:02 2026 sudo env PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/home/cuong/.local/bin:/home/cuong/.nvm/versions/node/v26.8.2/bin:/usr/bin:/usr/bin:/home/cuong/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin LD_LIBRARY_PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64: /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/run_tc1b_runtime_acceptance.py --preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime --operator-approved-runtime\n 144323 Thu Dec 17 11:32:02 2026 sudo env PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/home/cuong/.local/bin:/home/cuong/.nvm/versions/node/v26.8.2/bin:/usr/bin:/usr/bin:/home/cuong/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin LD_LIBRARY_PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64: /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/run_tc1b_runtime_acceptance.py --preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime --operator-approved-runtime\n 144324 Thu Dec 17 11:32:02 2026 /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/run_tc1b_runtime_acceptance.py --preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime --operator-approved-runtime\n 144327 Thu Dec 17 11:32:02 2026 ps -eo pid=,lstart=,args=\n"
+          }
+        },
+        "expected": {
+          "hosts": [
+            "c1",
+            "c2",
+            "c3",
+            "probe",
+            "s1",
+            "s2",
+            "s3"
+          ],
+          "interfaces": [
+            "lb-eth1",
+            "lb-eth2",
+            "lb-eth3",
+            "lb-eth4",
+            "lb-eth5",
+            "lb-eth6",
+            "lb-eth7"
+          ],
+          "switches": [
+            "lb"
+          ]
+        },
+        "status": "PASS"
+      },
+      "generated_at": "2026-12-17T04:32:03.015862+00:00",
+      "mode": "privileged-preflight",
+      "namespace_policy": {
+        "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1",
+        "/proc/sys/kernel/unprivileged_userns_clone": "1",
+        "/proc/sys/user/max_user_namespaces": "29083",
+        "unprivileged_userns_is_not_a_g1a_fallback": true
+      },
+      "namespace_probe": {
+        "capabilities": {
+          "cap_eff": "000001ffffffffff",
+          "cap_net_admin": true,
+          "euid": 0,
+          "raw": {
+            "CapEff": "000001ffffffffff",
+            "CapPrm": "000001ffffffffff",
+            "NoNewPrivs": "0"
+          }
+        },
+        "create": {
+          "command": [
+            "ip",
+            "netns",
+            "add",
+            "p4g1a-probe-144324-1797481923026"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": ""
+        },
+        "delete": {
+          "command": [
+            "ip",
+            "netns",
+            "del",
+            "p4g1a-probe-144324-1797481923026"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": ""
+        },
+        "list": {
+          "command": [
+            "ip",
+            "netns",
+            "list"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": "p4g1a-probe-144324-1797481923026\n"
+        },
+        "namespace": "p4g1a-probe-144324-1797481923026",
+        "requested": true,
+        "status": "PASS"
+      },
+      "ovs_baseline": {
+        "bridge_identity": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n",
+        "bridge_identity_sha256": "5b26836be66399ae0054f92a085e368c280110a52bf4f9355411e455d70bd52c",
+        "bridges": {
+          "command": [
+            "ovs-vsctl",
+            "--format=json",
+            "--columns=_uuid,name,datapath_id,ports",
+            "list",
+            "Bridge"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n"
+        },
+        "link_identity": {
+          "s1": {
+            "interface_index": "6",
+            "present": true
+          },
+          "s2": {
+            "interface_index": "8",
+            "present": true
+          },
+          "s3": {
+            "interface_index": "7",
+            "present": true
+          },
+          "s4": {
+            "interface_index": "5",
+            "present": true
+          }
+        },
+        "links": {
+          "command": [
+            "ip",
+            "-o",
+            "link",
+            "show"
+          ],
+          "interfaces": {
+            "enp2s0": "2",
+            "lo": "1",
+            "ovs-system": "4",
+            "s1": "6",
+            "s2": "8",
+            "s3": "7",
+            "s4": "5",
+            "tailscale0": "31",
+            "wlp1s0": "3"
+          },
+          "returncode": 0,
+          "stderr": "",
+          "stdout": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp2s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000\\    link/ether 28:f1:0e:1f:a4:ec brd ff:ff:ff:ff:ff:ff\n3: wlp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000\\    link/ether a0:d3:7a:95:5f:60 brd ff:ff:ff:ff:ff:ff\\    altname wlxa0d37a955f60\n4: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 82:d3:ee:6e:a6:f3 brd ff:ff:ff:ff:ff:ff\n5: s4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether ae:3f:f1:ed:8c:4a brd ff:ff:ff:ff:ff:ff\n6: s1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 96:c7:cd:88:53:44 brd ff:ff:ff:ff:ff:ff\n7: s3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether de:a2:d5:e4:40:49 brd ff:ff:ff:ff:ff:ff\n8: s2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 26:65:46:ad:a2:46 brd ff:ff:ff:ff:ff:ff\n31: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500\\    link/none \n"
+        },
+        "status": "PASS"
+      },
+      "pipeline": {
+        "path": "build/load_balancer.json",
+        "sha256": "559cf0631a5c1ee558ba0fc70d51e7774d43f81682b243c2c7066dcb51bf05e3"
+      },
+      "protected_foreign_resources": {
+        "bridges": [
+          "s1",
+          "s2",
+          "s3",
+          "s4"
+        ],
+        "ovs": {
+          "bridge_identity": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n",
+          "bridge_identity_sha256": "5b26836be66399ae0054f92a085e368c280110a52bf4f9355411e455d70bd52c",
+          "bridges": {
+            "command": [
+              "ovs-vsctl",
+              "--format=json",
+              "--columns=_uuid,name,datapath_id,ports",
+              "list",
+              "Bridge"
+            ],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n"
+          },
+          "link_identity": {
+            "s1": {
+              "interface_index": "6",
+              "present": true
+            },
+            "s2": {
+              "interface_index": "8",
+              "present": true
+            },
+            "s3": {
+              "interface_index": "7",
+              "present": true
+            },
+            "s4": {
+              "interface_index": "5",
+              "present": true
+            }
+          },
+          "links": {
+            "command": [
+              "ip",
+              "-o",
+              "link",
+              "show"
+            ],
+            "interfaces": {
+              "enp2s0": "2",
+              "lo": "1",
+              "ovs-system": "4",
+              "s1": "6",
+              "s2": "8",
+              "s3": "7",
+              "s4": "5",
+              "tailscale0": "31",
+              "wlp1s0": "3"
+            },
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp2s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000\\    link/ether 28:f1:0e:1f:a4:ec brd ff:ff:ff:ff:ff:ff\n3: wlp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000\\    link/ether a0:d3:7a:95:5f:60 brd ff:ff:ff:ff:ff:ff\\    altname wlxa0d37a955f60\n4: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 82:d3:ee:6e:a6:f3 brd ff:ff:ff:ff:ff:ff\n5: s4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether ae:3f:f1:ed:8c:4a brd ff:ff:ff:ff:ff:ff\n6: s1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 96:c7:cd:88:53:44 brd ff:ff:ff:ff:ff:ff\n7: s3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether de:a2:d5:e4:40:49 brd ff:ff:ff:ff:ff:ff\n8: s2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 26:65:46:ad:a2:46 brd ff:ff:ff:ff:ff:ff\n31: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500\\    link/none \n"
+          },
+          "status": "PASS"
+        }
+      },
+      "run_id": "d3ea5bccac4c45b3bab4eed4271e8091",
+      "source_safety": {
+        "forbidden_tokens": {},
+        "source_sha256": {
+          "tools/run_g1a_runtime_acceptance.py": "4ae71e3a2adfbdd79f2e1eb31266f198249773329e365f6b47f86ca63591cb74",
+          "topology/host_setup.py": "b5c107d69540da72c0d935fad9e85bee82351f9084933f9153a4f17945214b0b",
+          "topology/mininet_topology.py": "68f8594c826f1f9b16518d00fcda44f7d4bfe93c62d20d965f3485b0a915c71a",
+          "topology/scripts/cleanup.sh": "7725f96d05f5d3cdee53bf5ee70fe852504caf38890830baae0890f81a7e6989",
+          "topology/scripts/stop_backend.sh": "80a1872440bfbb28d86035c765d3a59c9d10391d72325e68bf077660c581b7c9",
+          "topology/switch_launcher.py": "f5250fb368ce563a5c8faa210c71bd548a7cff1f645e1fa64a4e34bbda714f56"
+        },
+        "status": "PASS",
+        "switch_implementation": "BMv2PortOwner"
+      },
+      "status": "PASS"
+    },
+    "generated_at": "2026-12-17T04:32:02.799538+00:00",
+    "grpc_address": "127.0.0.1:50051",
+    "orchestrator_sha256": "30fb51bf679e02d9b884971670a4f87eeaf8bd03ec818c974fee07ecc6de00b2",
+    "p4info_contract": "PASS",
+    "pipeline": {
+      "bmv2_json_sha256": "559cf0631a5c1ee558ba0fc70d51e7774d43f81682b243c2c7066dcb51bf05e3",
+      "device_id": 1,
+      "p4info_sha256": "d40505bcb17dba2d7c2a8d7fd3c082872ba53423c0bc252319c742827ff73b17"
+    },
+    "run_id": "551b6e7f924d4f7ba7af76262db75f4e",
+    "runner_sha256": "5ac40f00e80168c5fa3d3c5d47308344b34af2f81ac58db4a692a6dbc30b9468",
+    "runtime_python": {
+      "errors": [],
+      "mininet_module_origins": {
+        "mininet.cli": "/usr/lib/python3/dist-packages/mininet/cli.py",
+        "mininet.link": "/usr/lib/python3/dist-packages/mininet/link.py",
+        "mininet.net": "/usr/lib/python3/dist-packages/mininet/net.py",
+        "mininet.node": "/usr/lib/python3/dist-packages/mininet/node.py"
+      },
+      "python": {
+        "executable": "/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python",
+        "isolated": true,
+        "version": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "status": "PASS",
+      "system_site_packages": "true",
+      "system_site_paths": [
+        "/usr/local/lib/python3.14/dist-packages",
+        "/usr/lib/python3/dist-packages"
+      ],
+      "venv_config": "/opt/p4-lab/toolchains/p4-2025-jun-01/venv/pyvenv.cfg",
+      "venv_site_paths": [
+        "/opt/p4-lab/toolchains/p4-2025-jun-01/venv/lib/python3.14/site-packages",
+        "/opt/p4-lab/toolchains/p4-2025-jun-01/venv/local/lib/python3.14/dist-packages",
+        "/opt/p4-lab/toolchains/p4-2025-jun-01/venv/lib/python3/dist-packages",
+        "/opt/p4-lab/toolchains/p4-2025-jun-01/venv/lib/python3.14/dist-packages"
+      ]
+    },
+    "safety_audit": {
+      "capabilities": {
+        "cap_eff": "000001ffffffffff",
+        "cap_net_admin": true,
+        "euid": 0,
+        "raw": {
+          "CapEff": "000001ffffffffff",
+          "CapPrm": "000001ffffffffff",
+          "NoNewPrivs": "0"
+        }
+      },
+      "collisions": {
+        "collisions": {
+          "bmv2_processes": [],
+          "control_listeners": [],
+          "interfaces": [],
+          "namespaces": [],
+          "switch_name": []
+        },
+        "commands": {
+          "interfaces": {
+            "command": [
+              "ip",
+              "-o",
+              "link",
+              "show"
+            ],
+            "interfaces": {
+              "enp2s0": "2",
+              "lo": "1",
+              "ovs-system": "4",
+              "s1": "6",
+              "s2": "8",
+              "s3": "7",
+              "s4": "5",
+              "tailscale0": "31",
+              "wlp1s0": "3"
+            },
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp2s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000\\    link/ether 28:f1:0e:1f:a4:ec brd ff:ff:ff:ff:ff:ff\n3: wlp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000\\    link/ether a0:d3:7a:95:5f:60 brd ff:ff:ff:ff:ff:ff\\    altname wlxa0d37a955f60\n4: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 82:d3:ee:6e:a6:f3 brd ff:ff:ff:ff:ff:ff\n5: s4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether ae:3f:f1:ed:8c:4a brd ff:ff:ff:ff:ff:ff\n6: s1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 96:c7:cd:88:53:44 brd ff:ff:ff:ff:ff:ff\n7: s3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether de:a2:d5:e4:40:49 brd ff:ff:ff:ff:ff:ff\n8: s2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 26:65:46:ad:a2:46 brd ff:ff:ff:ff:ff:ff\n31: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500\\    link/none \n"
+          },
+          "listeners": {
+            "command": [
+              "ss",
+              "-ltnp"
+            ],
+            "listeners": [],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "State  Recv-Q Send-Q                          Local Address:Port  Peer Address:PortProcess                                                 \nLISTEN 0      5                                   127.0.0.1:8082       0.0.0.0:*    users:((\"python\",pid=89089,fd=3))                      \nLISTEN 0      5                                   127.0.0.1:8081       0.0.0.0:*    users:((\"python\",pid=72499,fd=3))                      \nLISTEN 0      511                                   0.0.0.0:20128      0.0.0.0:*    users:((\"next-server (v1\",pid=73563,fd=21))            \nLISTEN 0      4096                            127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=428,fd=17))              \nLISTEN 0      5                                     0.0.0.0:8090       0.0.0.0:*    users:((\"python\",pid=92011,fd=3))                      \nLISTEN 0      2048                                  0.0.0.0:8000       0.0.0.0:*    users:((\"python\",pid=91129,fd=13))                     \nLISTEN 0      4096                 100.106.64.21%tailscale0:48138      0.0.0.0:*    users:((\"tailscaled\",pid=79898,fd=32))                 \nLISTEN 0      4096                               127.0.0.54:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=428,fd=19))              \nLISTEN 0      4096                                  0.0.0.0:22         0.0.0.0:*    users:((\"sshd\",pid=1795,fd=3),(\"systemd\",pid=1,fd=191))\nLISTEN 0      2048                                  0.0.0.0:8888       0.0.0.0:*    users:((\"python\",pid=98128,fd=12))                     \nLISTEN 0      2048                                  0.0.0.0:8787       0.0.0.0:*    users:((\"python\",pid=91560,fd=6))                      \nLISTEN 0      128                                   0.0.0.0:8791       0.0.0.0:*    users:((\"auto-rewards\",pid=110912,fd=12))              \nLISTEN 0      2048                                  0.0.0.0:8790       0.0.0.0:*    users:((\"uvicorn\",pid=105185,fd=18))                   \nLISTEN 0      5                                   127.0.0.1:8899       0.0.0.0:*    users:((\"python3\",pid=73506,fd=3))                     \nLISTEN 0      4096                                127.0.0.1:631        0.0.0.0:*    users:((\"cupsd\",pid=68632,fd=7))                       \nLISTEN 0      4096                                    [::1]:631           [::]:*    users:((\"cupsd\",pid=68632,fd=6))                       \nLISTEN 0      4096                                     [::]:22            [::]:*    users:((\"sshd\",pid=1795,fd=4),(\"systemd\",pid=1,fd=192))\nLISTEN 0      4096   [fd7a:115c:a1e0::6535:4016]%tailscale0:33853         [::]:*    users:((\"tailscaled\",pid=79898,fd=33))                 \n"
+          },
+          "namespaces": {
+            "command": [
+              "ip",
+              "netns",
+              "list"
+            ],
+            "namespaces": [],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": ""
+          },
+          "processes": {
+            "command": [
+              "ps",
+              "-eo",
+              "pid=,lstart=,args="
+            ],
+            "processes": [],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "      1 Mon Dec 14 22:12:36 2026 /usr/lib/systemd/systemd --switched-root --system --deserialize=57 splash\n      2 Mon Dec 14 22:12:36 2026 [kthreadd]\n      3 Mon Dec 14 22:12:36 2026 [pool_workqueue_release]\n      4 Mon Dec 14 22:12:36 2026 [kworker/R-rcu_gp]\n      5 Mon Dec 14 22:12:36 2026 [kworker/R-sync_wq]\n      6 Mon Dec 14 22:12:36 2026 [kworker/R-kvfree_rcu_reclaim]\n      7 Mon Dec 14 22:12:36 2026 [kworker/R-slub_flushwq]\n      8 Mon Dec 14 22:12:36 2026 [kworker/R-netns]\n     10 Mon Dec 14 22:12:36 2026 [kworker/0:0H-kblockd]\n     13 Mon Dec 14 22:12:36 2026 [kworker/R-mm_percpu_wq]\n     14 Mon Dec 14 22:12:36 2026 [ksoftirqd/0]\n     15 Mon Dec 14 22:12:36 2026 [rcu_preempt]\n     16 Mon Dec 14 22:12:36 2026 [rcu_exp_par_gp_kthread_worker/0]\n     17 Mon Dec 14 22:12:36 2026 [rcu_exp_gp_kthread_worker]\n     18 Mon Dec 14 22:12:36 2026 [migration/0]\n     19 Mon Dec 14 22:12:36 2026 [kprobe-optimizer]\n     20 Mon Dec 14 22:12:36 2026 [idle_inject/0]\n     21 Mon Dec 14 22:12:36 2026 [cpuhp/0]\n     22 Mon Dec 14 22:12:36 2026 [cpuhp/1]\n     23 Mon Dec 14 22:12:36 2026 [idle_inject/1]\n     24 Mon Dec 14 22:12:36 2026 [migration/1]\n     25 Mon Dec 14 22:12:36 2026 [ksoftirqd/1]\n     27 Mon Dec 14 22:12:36 2026 [kworker/1:0H-kblockd]\n     28 Mon Dec 14 22:12:36 2026 [cpuhp/2]\n     29 Mon Dec 14 22:12:36 2026 [idle_inject/2]\n     30 Mon Dec 14 22:12:36 2026 [migration/2]\n     31 Mon Dec 14 22:12:36 2026 [ksoftirqd/2]\n     34 Mon Dec 14 22:12:36 2026 [cpuhp/3]\n     35 Mon Dec 14 22:12:36 2026 [idle_inject/3]\n     36 Mon Dec 14 22:12:36 2026 [migration/3]\n     37 Mon Dec 14 22:12:36 2026 [ksoftirqd/3]\n     39 Mon Dec 14 22:12:36 2026 [kworker/3:0H-kblockd]\n     40 Mon Dec 14 22:12:36 2026 [kdevtmpfs]\n     41 Mon Dec 14 22:12:36 2026 [kworker/R-inet_frag_wq]\n     42 Mon Dec 14 22:12:36 2026 [rcu_tasks_kthread]\n     43 Mon Dec 14 22:12:36 2026 [rcu_tasks_rude_kthread]\n     44 Mon Dec 14 22:12:36 2026 [kauditd]\n     45 Mon Dec 14 22:12:36 2026 [khungtaskd]\n     46 Mon Dec 14 22:12:36 2026 [oom_reaper]\n     49 Mon Dec 14 22:12:36 2026 [kworker/R-writeback]\n     51 Mon Dec 14 22:12:36 2026 [kcompactd0]\n     52 Mon Dec 14 22:12:36 2026 [ksmd]\n     53 Mon Dec 14 22:12:36 2026 [khugepaged]\n     54 Mon Dec 14 22:12:36 2026 [kworker/R-kblockd]\n     55 Mon Dec 14 22:12:36 2026 [kworker/R-blkcg_punt_bio]\n     56 Mon Dec 14 22:12:36 2026 [kworker/R-kintegrityd]\n     57 Mon Dec 14 22:12:36 2026 [irq/9-acpi]\n     60 Mon Dec 14 22:12:36 2026 [kworker/R-tpm_dev_wq]\n     61 Mon Dec 14 22:12:36 2026 [kworker/R-ata_sff]\n     62 Mon Dec 14 22:12:36 2026 [kworker/R-md_bitmap]\n     63 Mon Dec 14 22:12:36 2026 [kworker/R-md_llbitmap_io]\n     64 Mon Dec 14 22:12:36 2026 [kworker/R-md_llbitmap_unplug]\n     65 Mon Dec 14 22:12:36 2026 [kworker/R-edac-poller]\n     66 Mon Dec 14 22:12:36 2026 [kworker/R-devfreq_wq]\n     68 Mon Dec 14 22:12:36 2026 [watchdogd]\n     69 Mon Dec 14 22:12:36 2026 [kworker/R-quota_events_unbound]\n     70 Mon Dec 14 22:12:36 2026 [kswapd0]\n     71 Mon Dec 14 22:12:36 2026 [ecryptfs-kthread]\n     72 Mon Dec 14 22:12:36 2026 [kworker/R-kthrotld]\n     73 Mon Dec 14 22:12:36 2026 [kworker/R-acpi_thermal_pm]\n     75 Mon Dec 14 22:12:36 2026 [hwrng]\n     76 Mon Dec 14 22:12:36 2026 [kworker/R-mld]\n     77 Mon Dec 14 22:12:36 2026 [kworker/R-ipv6_addrconf]\n     78 Mon Dec 14 22:12:36 2026 [kworker/R-kstrp]\n     92 Mon Dec 14 22:12:36 2026 [kworker/R-charger_manager]\n    285 Mon Dec 14 22:12:37 2026 [scsi_eh_0]\n    286 Mon Dec 14 22:12:37 2026 [kworker/R-scsi_tmf_0]\n    287 Mon Dec 14 22:12:37 2026 [scsi_eh_1]\n    288 Mon Dec 14 22:12:37 2026 [kworker/R-scsi_tmf_1]\n    292 Mon Dec 14 22:12:38 2026 [irq/51-DLLC6C2:00]\n    295 Mon Dec 14 22:12:38 2026 [kworker/2:1H-kblockd]\n    296 Mon Dec 14 22:12:38 2026 [kworker/1:1H-kblockd]\n    300 Mon Dec 14 22:12:39 2026 [kworker/2:2H-kblockd]\n    301 Mon Dec 14 22:12:39 2026 [kworker/0:1H-kblockd]\n    302 Mon Dec 14 22:12:39 2026 [kworker/R-rmi4-poller]\n    303 Mon Dec 14 22:12:39 2026 [irq/129-i2c_hid_acpi]\n    308 Mon Dec 14 22:12:39 2026 [kworker/3:1H-kblockd]\n    327 Mon Dec 14 22:12:40 2026 [jbd2/sda3-8]\n    328 Mon Dec 14 22:12:40 2026 [kworker/R-ext4-rsv-conversion]\n    382 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-journald\n    427 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-oomd\n    428 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-resolved\n    432 Mon Dec 14 22:12:41 2026 /usr/lib/systemd/systemd-udevd\n    436 Mon Dec 14 22:12:41 2026 [psimon]\n    559 Mon Dec 14 22:12:43 2026 [irq/135-mei_me]\n    571 Mon Dec 14 22:12:43 2026 [kworker/R-cfg80211]\n    619 Mon Dec 14 22:12:43 2026 [irq/137-iwlwifi]\n    950 Mon Dec 14 22:12:44 2026 ovsdb-server /etc/openvswitch/conf.db -vconsole:emer -vsyslog:err -vfile:info --remote=punix:/var/run/openvswitch/db.sock --private-key=db:Open_vSwitch,SSL,private_key --certificate=db:Open_vSwitch,SSL,certificate --bootstrap-ca-cert=db:Open_vSwitch,SSL,ca_cert --no-chdir --log-file=/var/log/openvswitch/ovsdb-server.log --pidfile=/var/run/openvswitch/ovsdb-server.pid --detach\n    978 Mon Dec 14 22:12:45 2026 [kworker/R-kmemstick]\n    986 Mon Dec 14 22:12:45 2026 [kworker/R-ttm]\n    989 Mon Dec 14 22:12:45 2026 [card1-crtc0]\n    990 Mon Dec 14 22:12:45 2026 [card1-crtc1]\n    992 Mon Dec 14 22:12:45 2026 [card1-crtc2]\n   1085 Mon Dec 14 22:12:45 2026 ovs-vswitchd unix:/var/run/openvswitch/db.sock -vconsole:emer -vsyslog:err -vfile:info --mlockall --no-chdir --log-file=/var/log/openvswitch/ovs-vswitchd.log --pidfile=/var/run/openvswitch/ovs-vswitchd.pid --detach\n   1401 Mon Dec 14 22:12:47 2026 /bin/sh /usr/lib/systemd/scripts/chronyd-starter.sh -n -F 1\n   1403 Mon Dec 14 22:12:47 2026 @dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\n   1414 Mon Dec 14 22:12:47 2026 /usr/bin/python3 /usr/bin/networkd-dispatcher --run-startup-triggers\n   1422 Mon Dec 14 22:12:47 2026 /usr/lib/polkit-1/polkitd --no-debug --log-level=notice\n   1429 Mon Dec 14 22:12:47 2026 /usr/libexec/accounts-daemon\n   1430 Mon Dec 14 22:12:47 2026 /usr/sbin/cron -f -P\n   1431 Mon Dec 14 22:12:47 2026 /usr/libexec/switcheroo-control\n   1434 Mon Dec 14 22:12:47 2026 /usr/lib/systemd/systemd-logind\n   1435 Mon Dec 14 22:12:47 2026 /usr/sbin/thermald --systemd --dbus-enable --adaptive\n   1445 Mon Dec 14 22:12:47 2026 /usr/libexec/udisks2/udisksd\n   1490 Mon Dec 14 22:12:47 2026 /usr/sbin/rsyslogd -n -iNONE\n   1516 Mon Dec 14 22:12:48 2026 /usr/sbin/chronyd -n -F 1\n   1523 Mon Dec 14 22:12:48 2026 /usr/sbin/NetworkManager --no-daemon\n   1527 Mon Dec 14 22:12:48 2026 /usr/sbin/wpa_supplicant -u -s -O DIR=/run/wpa_supplicant GROUP=netdev\n   1545 Mon Dec 14 22:12:48 2026 /usr/sbin/chronyd -n -F 1\n   1616 Mon Dec 14 22:12:48 2026 /usr/sbin/ModemManager\n   1745 Mon Dec 14 22:12:48 2026 /usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal\n   1783 Mon Dec 14 22:12:49 2026 /usr/lib/systemd/systemd --user\n   1795 Mon Dec 14 22:12:49 2026 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups\n   1821 Mon Dec 14 22:12:49 2026 (sd-pam)\n   2060 Mon Dec 14 22:12:49 2026 /usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\n   2278 Mon Dec 14 22:12:51 2026 [krfcommd]\n   2661 Mon Dec 14 22:12:55 2026 /usr/libexec/colord\n   2785 Mon Dec 14 22:12:56 2026 /usr/libexec/upowerd\n   3291 Mon Dec 14 22:12:59 2026 /usr/libexec/power-profiles-daemon\n   3435 Mon Dec 14 22:13:04 2026 /usr/libexec/gcr-ssh-agent --base-dir /run/user/1000/gcr\n   3439 Mon Dec 14 22:13:04 2026 /usr/bin/ssh-agent -D -a /run/user/1000/gcr/.ssh\n   9845 Mon Dec 14 23:22:00 2026 [kworker/R-ib-comp-wq]\n   9846 Mon Dec 14 23:22:00 2026 [kworker/R-ib-comp-unb-wq]\n   9847 Mon Dec 14 23:22:00 2026 [kworker/R-ib_mcast]\n   9848 Mon Dec 14 23:22:00 2026 [kworker/R-ib_nl_sa_wq]\n  68632 Thu Dec 17 00:21:03 2026 /usr/sbin/cupsd -l\n  68634 Thu Dec 17 00:21:03 2026 /usr/sbin/cups-browsed\n  72499 Thu Dec 17 00:51:58 2026 /home/cuong/CNMKLT-project/.venv/bin/python -u /home/cuong/CNMKLT-project/services/backend_data/app.py --host 127.0.0.1 --port 8081 --backend-id cnmklt-backend-1\n  73506 Thu Dec 17 00:54:21 2026 /usr/bin/python3 -m http.server 8899 --bind 127.0.0.1 --directory /home/cuong/cachyos-expand\n  73511 Thu Dec 17 00:54:21 2026 /usr/bin/node /home/cuong/.npm-global/lib/node_modules/9router/cli.js --tray --skip-update\n  73563 Thu Dec 17 00:54:24 2026 next-server (v16.3.4)\n  78783 Thu Dec 17 00:59:42 2026 /usr/lib/snapd/snapd\n  79575 Thu Dec 17 00:59:50 2026 /usr/libexec/bluetooth/bluetoothd\n  79898 Thu Dec 17 00:59:52 2026 /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641\n  81547 Thu Dec 17 01:00:07 2026 avahi-daemon: running [cuong-dell-ubuntu.local]\n  81548 Thu Dec 17 01:00:07 2026 avahi-daemon: chroot helper\n  87807 Thu Dec 17 01:00:50 2026 /usr/bin/python3 /usr/bin/fail2ban-server -xf start\n  89089 Thu Dec 17 01:11:15 2026 /home/cuong/CNMKLT-project/.venv/bin/python -u /home/cuong/CNMKLT-project/services/health_endpoint/app.py --host 127.0.0.1 --port 8082 --data-host 127.0.0.1 --data-port 8081\n  91129 Thu Dec 17 01:29:15 2026 /home/cuong/Ezviz-Control/backend/.venv/bin/python /home/cuong/Ezviz-Control/backend/run.py\n  91560 Thu Dec 17 01:31:31 2026 /home/cuong/GGcolab-AI-local/.venv/bin/python -m uvicorn backend:app --host 0.0.0.0 --port 8787\n  91743 Thu Dec 17 01:32:49 2026 /usr/libexec/fwupd/fwupd\n  92011 Thu Dec 17 01:34:04 2026 /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -u /home/cuong/cnmklt-demo/server.py --host 0.0.0.0 --port 8090\n  95431 Thu Dec 17 01:50:03 2026 /usr/bin/gnome-keyring-daemon --start --foreground --components=secrets\n  95432 Thu Dec 17 01:50:03 2026 /usr/bin/gnome-keyring-daemon --foreground --components=pkcs11,secrets --control-directory=/run/user/1000/keyring\n  95669 Thu Dec 17 01:50:54 2026 /usr/libexec/rtkit-daemon\n  98128 Thu Dec 17 02:12:11 2026 /home/cuong/service-hub/.venv/bin/python /home/cuong/service-hub/app.py\n 105185 Thu Dec 17 02:59:47 2026 /home/cuong/ai-quota-hub/.venv/bin/python3 /home/cuong/ai-quota-hub/.venv/bin/uvicorn server.app:app --host 0.0.0.0 --port 8790\n 105233 Thu Dec 17 02:59:56 2026 [kworker/u17:0-rb_allocator]\n 110308 Thu Dec 17 03:11:25 2026 /home/cuong/ai-quota-hub/.venv/bin/python -m bot.telebot\n 110741 Thu Dec 17 03:16:04 2026 [psimon]\n 110912 Thu Dec 17 03:16:06 2026 /home/cuong/auto-rewards/auto-rewards\n 115726 Thu Dec 17 10:32:59 2026 [kworker/u16:3-events_power_efficient]\n 115903 Thu Dec 17 10:39:20 2026 [kworker/u16:4-flush-8:0]\n 115904 Thu Dec 17 10:39:43 2026 sshd-session: cuong [priv]\n 115939 Thu Dec 17 10:39:43 2026 sshd-session: cuong@pts/0\n 115940 Thu Dec 17 10:39:43 2026 -bash\n 134871 Thu Dec 17 10:55:56 2026 [kworker/2:1-events]\n 135056 Thu Dec 17 10:58:05 2026 [kworker/1:0-events]\n 140426 Thu Dec 17 11:08:08 2026 [kworker/u16:1-events_unbound]\n 142717 Thu Dec 17 11:14:18 2026 [kworker/u16:2-events_power_efficient]\n 142890 Thu Dec 17 11:18:22 2026 [kworker/u17:2-rb_allocator]\n 142891 Thu Dec 17 11:18:24 2026 [kworker/0:1-events]\n 143060 Thu Dec 17 11:20:32 2026 [kworker/3:1-cgroup_free]\n 143637 Thu Dec 17 11:24:24 2026 [kworker/0:2-events]\n 143699 Thu Dec 17 11:25:04 2026 [kworker/2:0-cgroup_free]\n 143743 Thu Dec 17 11:26:19 2026 [kworker/3:0-events]\n 143744 Thu Dec 17 11:26:43 2026 [kworker/1:2-events]\n 143858 Thu Dec 17 11:27:30 2026 [kworker/u16:0-flush-8:0]\n 143960 Thu Dec 17 11:30:36 2026 [kworker/2:2-events]\n 144002 Thu Dec 17 11:30:51 2026 [kworker/0:0-events]\n 144216 Thu Dec 17 11:31:30 2026 [kworker/3:2-events]\n 144308 Thu Dec 17 11:32:02 2026 sudo env PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/home/cuong/.local/bin:/home/cuong/.nvm/versions/node/v26.8.2/bin:/usr/bin:/usr/bin:/home/cuong/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin LD_LIBRARY_PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64: /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/run_tc1b_runtime_acceptance.py --preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime --preflight-only\n 144310 Thu Dec 17 11:32:02 2026 sudo env PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin:/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin:/home/cuong/.local/bin:/home/cuong/.nvm/versions/node/v26.8.2/bin:/usr/bin:/usr/bin:/home/cuong/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin LD_LIBRARY_PATH=/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib:/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/lib64: /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/run_tc1b_runtime_acceptance.py --preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime --preflight-only\n 144311 Thu Dec 17 11:32:02 2026 /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/run_tc1b_runtime_acceptance.py --preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime --preflight-only\n 144314 Thu Dec 17 11:32:02 2026 ps -eo pid=,lstart=,args=\n"
+          }
+        },
+        "expected": {
+          "hosts": [
+            "c1",
+            "c2",
+            "c3",
+            "probe",
+            "s1",
+            "s2",
+            "s3"
+          ],
+          "interfaces": [
+            "lb-eth1",
+            "lb-eth2",
+            "lb-eth3",
+            "lb-eth4",
+            "lb-eth5",
+            "lb-eth6",
+            "lb-eth7"
+          ],
+          "switches": [
+            "lb"
+          ]
+        },
+        "status": "PASS"
+      },
+      "generated_at": "2026-12-17T04:32:02.777905+00:00",
+      "mode": "privileged-preflight",
+      "namespace_policy": {
+        "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1",
+        "/proc/sys/kernel/unprivileged_userns_clone": "1",
+        "/proc/sys/user/max_user_namespaces": "29083",
+        "unprivileged_userns_is_not_a_g1a_fallback": true
+      },
+      "namespace_probe": {
+        "capabilities": {
+          "cap_eff": "000001ffffffffff",
+          "cap_net_admin": true,
+          "euid": 0,
+          "raw": {
+            "CapEff": "000001ffffffffff",
+            "CapPrm": "000001ffffffffff",
+            "NoNewPrivs": "0"
+          }
+        },
+        "create": {
+          "command": [
+            "ip",
+            "netns",
+            "add",
+            "p4g1a-probe-144311-1797481922788"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": ""
+        },
+        "delete": {
+          "command": [
+            "ip",
+            "netns",
+            "del",
+            "p4g1a-probe-144311-1797481922788"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": ""
+        },
+        "list": {
+          "command": [
+            "ip",
+            "netns",
+            "list"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": "p4g1a-probe-144311-1797481922788\n"
+        },
+        "namespace": "p4g1a-probe-144311-1797481922788",
+        "requested": true,
+        "status": "PASS"
+      },
+      "ovs_baseline": {
+        "bridge_identity": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n",
+        "bridge_identity_sha256": "5b26836be66399ae0054f92a085e368c280110a52bf4f9355411e455d70bd52c",
+        "bridges": {
+          "command": [
+            "ovs-vsctl",
+            "--format=json",
+            "--columns=_uuid,name,datapath_id,ports",
+            "list",
+            "Bridge"
+          ],
+          "returncode": 0,
+          "stderr": "",
+          "stdout": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n"
+        },
+        "link_identity": {
+          "s1": {
+            "interface_index": "6",
+            "present": true
+          },
+          "s2": {
+            "interface_index": "8",
+            "present": true
+          },
+          "s3": {
+            "interface_index": "7",
+            "present": true
+          },
+          "s4": {
+            "interface_index": "5",
+            "present": true
+          }
+        },
+        "links": {
+          "command": [
+            "ip",
+            "-o",
+            "link",
+            "show"
+          ],
+          "interfaces": {
+            "enp2s0": "2",
+            "lo": "1",
+            "ovs-system": "4",
+            "s1": "6",
+            "s2": "8",
+            "s3": "7",
+            "s4": "5",
+            "tailscale0": "31",
+            "wlp1s0": "3"
+          },
+          "returncode": 0,
+          "stderr": "",
+          "stdout": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp2s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000\\    link/ether 28:f1:0e:1f:a4:ec brd ff:ff:ff:ff:ff:ff\n3: wlp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000\\    link/ether a0:d3:7a:95:5f:60 brd ff:ff:ff:ff:ff:ff\\    altname wlxa0d37a955f60\n4: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 82:d3:ee:6e:a6:f3 brd ff:ff:ff:ff:ff:ff\n5: s4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether ae:3f:f1:ed:8c:4a brd ff:ff:ff:ff:ff:ff\n6: s1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 96:c7:cd:88:53:44 brd ff:ff:ff:ff:ff:ff\n7: s3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether de:a2:d5:e4:40:49 brd ff:ff:ff:ff:ff:ff\n8: s2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 26:65:46:ad:a2:46 brd ff:ff:ff:ff:ff:ff\n31: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500\\    link/none \n"
+        },
+        "status": "PASS"
+      },
+      "pipeline": {
+        "path": "build/load_balancer.json",
+        "sha256": "559cf0631a5c1ee558ba0fc70d51e7774d43f81682b243c2c7066dcb51bf05e3"
+      },
+      "protected_foreign_resources": {
+        "bridges": [
+          "s1",
+          "s2",
+          "s3",
+          "s4"
+        ],
+        "ovs": {
+          "bridge_identity": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n",
+          "bridge_identity_sha256": "5b26836be66399ae0054f92a085e368c280110a52bf4f9355411e455d70bd52c",
+          "bridges": {
+            "command": [
+              "ovs-vsctl",
+              "--format=json",
+              "--columns=_uuid,name,datapath_id,ports",
+              "list",
+              "Bridge"
+            ],
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "{\"data\":[[[\"uuid\",\"ad466525-caa9-46a2-8378-e6dca31ca670\"],\"s2\",\"0000000000000002\",[\"set\",[[\"uuid\",\"56eea6be-6f7a-4768-a0dd-136188a5c482\"],[\"uuid\",\"65be453e-aa10-48b4-a3d3-8dde7cfb703c\"],[\"uuid\",\"69dc4596-8407-4b46-88de-10c319d08134\"],[\"uuid\",\"8e77d93c-b769-4c05-9f7d-691380b7928a\"],[\"uuid\",\"c811987f-b6ad-499b-a05f-3a05172e702a\"]]]],[[\"uuid\",\"88cdc795-9979-4453-aa18-69c3d734a083\"],\"s1\",\"0000000000000001\",[\"set\",[[\"uuid\",\"040c51a8-33ae-47d1-9075-f09412183e8d\"],[\"uuid\",\"0aa6d40d-d937-45bd-a114-bf1933e0ef5a\"],[\"uuid\",\"175f9e0f-2e6a-42fe-aa5c-bafc812d699c\"],[\"uuid\",\"2c78b6b5-2654-4606-8716-ca036055c0a9\"],[\"uuid\",\"edc9dd66-bd01-4921-b9dd-7bccd1a3eb0b\"]]]],[[\"uuid\",\"e4d5a2df-9de7-4940-97bb-33bd54fb607c\"],\"s3\",\"0000000000000003\",[\"set\",[[\"uuid\",\"22bd2260-8382-4159-b9d0-d073a28270f7\"],[\"uuid\",\"233ba575-05ae-4b10-9f0e-775de4a0e877\"],[\"uuid\",\"2445fa05-f10d-4beb-af77-80944c132133\"],[\"uuid\",\"8eb1ce3a-c21b-47a9-98a1-af3c11d2bab6\"],[\"uuid\",\"bc9e03a1-2ec2-43e4-9a25-1f2503eb9ba8\"]]]],[[\"uuid\",\"edf13faf-9a7c-4a8c-ab69-ca3adbd181c6\"],\"s4\",\"0000000000000004\",[\"set\",[[\"uuid\",\"2d460e5d-d729-49f7-b48f-a131631c08e2\"],[\"uuid\",\"3e320e8c-a56f-4821-a15c-08d1f04f1e01\"],[\"uuid\",\"4137825d-dc56-4dd8-897f-59783d1aa509\"],[\"uuid\",\"4e322359-382e-420b-9c62-654314ebf5cf\"],[\"uuid\",\"871509b0-3bb3-466e-95db-8996fb5e3ade\"]]]]],\"headings\":[\"_uuid\",\"name\",\"datapath_id\",\"ports\"]}\n"
+          },
+          "link_identity": {
+            "s1": {
+              "interface_index": "6",
+              "present": true
+            },
+            "s2": {
+              "interface_index": "8",
+              "present": true
+            },
+            "s3": {
+              "interface_index": "7",
+              "present": true
+            },
+            "s4": {
+              "interface_index": "5",
+              "present": true
+            }
+          },
+          "links": {
+            "command": [
+              "ip",
+              "-o",
+              "link",
+              "show"
+            ],
+            "interfaces": {
+              "enp2s0": "2",
+              "lo": "1",
+              "ovs-system": "4",
+              "s1": "6",
+              "s2": "8",
+              "s3": "7",
+              "s4": "5",
+              "tailscale0": "31",
+              "wlp1s0": "3"
+            },
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n2: enp2s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000\\    link/ether 28:f1:0e:1f:a4:ec brd ff:ff:ff:ff:ff:ff\n3: wlp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DORMANT group default qlen 1000\\    link/ether a0:d3:7a:95:5f:60 brd ff:ff:ff:ff:ff:ff\\    altname wlxa0d37a955f60\n4: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 82:d3:ee:6e:a6:f3 brd ff:ff:ff:ff:ff:ff\n5: s4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether ae:3f:f1:ed:8c:4a brd ff:ff:ff:ff:ff:ff\n6: s1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 96:c7:cd:88:53:44 brd ff:ff:ff:ff:ff:ff\n7: s3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether de:a2:d5:e4:40:49 brd ff:ff:ff:ff:ff:ff\n8: s2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\\    link/ether 26:65:46:ad:a2:46 brd ff:ff:ff:ff:ff:ff\n31: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500\\    link/none \n"
+          },
+          "status": "PASS"
+        }
+      },
+      "run_id": "34ed39cc61364c988d2e24803821bc3f",
+      "source_safety": {
+        "forbidden_tokens": {},
+        "source_sha256": {
+          "tools/run_g1a_runtime_acceptance.py": "4ae71e3a2adfbdd79f2e1eb31266f198249773329e365f6b47f86ca63591cb74",
+          "topology/host_setup.py": "b5c107d69540da72c0d935fad9e85bee82351f9084933f9153a4f17945214b0b",
+          "topology/mininet_topology.py": "68f8594c826f1f9b16518d00fcda44f7d4bfe93c62d20d965f3485b0a915c71a",
+          "topology/scripts/cleanup.sh": "7725f96d05f5d3cdee53bf5ee70fe852504caf38890830baae0890f81a7e6989",
+          "topology/scripts/stop_backend.sh": "80a1872440bfbb28d86035c765d3a59c9d10391d72325e68bf077660c581b7c9",
+          "topology/switch_launcher.py": "f5250fb368ce563a5c8faa210c71bd548a7cff1f645e1fa64a4e34bbda714f56"
+        },
+        "status": "PASS",
+        "switch_implementation": "BMv2PortOwner"
+      },
+      "status": "PASS"
+    },
+    "schema": "tc1b-preflight-v1",
+    "status": "PASS",
+    "thrift_port": 9090
+  },
+  "run_id": "551b6e7f924d4f7ba7af76262db75f4e",
+  "started_at": "2026-12-17T04:32:03.076707+00:00",
+  "status": "PARTIAL_PASS_SATURATION_PROVEN",
+  "switch": {
+    "command": [
+      "/opt/p4-lab/toolchains/p4-2025-jun-01/prefix/bin/simple_switch_grpc",
+      "--device-id",
+      "1",
+      "--thrift-port",
+      "9090",
+      "-i",
+      "1@lb-eth1",
+      "-i",
+      "2@lb-eth2",
+      "-i",
+      "3@lb-eth3",
+      "-i",
+      "4@lb-eth4",
+      "-i",
+      "5@lb-eth5",
+      "-i",
+      "6@lb-eth6",
+      "-i",
+      "7@lb-eth7",
+      "/home/cuong/CNMKLT-case1b-bottleneck/build/load_balancer.json",
+      "--",
+      "--grpc-server-addr",
+      "127.0.0.1:50051"
+    ],
+    "pid": 144568
+  },
+  "topology": {
+    "expected_interface_pairs": [
+      [
+        1,
+        "lb-eth1"
+      ],
+      [
+        2,
+        "lb-eth2"
+      ],
+      [
+        3,
+        "lb-eth3"
+      ],
+      [
+        4,
+        "lb-eth4"
+      ],
+      [
+        5,
+        "lb-eth5"
+      ],
+      [
+        6,
+        "lb-eth6"
+      ],
+      [
+        7,
+        "lb-eth7"
+      ]
+    ],
+    "switch": "lb",
+    "switch_class": "BMv2PortOwner",
+    "topology_edges": [
+      {
+        "left": "c1-eth0",
+        "left_node": "c1",
+        "right": "lb-eth1",
+        "right_node": "lb"
+      },
+      {
+        "left": "c2-eth0",
+        "left_node": "c2",
+        "right": "lb-eth2",
+        "right_node": "lb"
+      },
+      {
+        "left": "c3-eth0",
+        "left_node": "c3",
+        "right": "lb-eth3",
+        "right_node": "lb"
+      },
+      {
+        "left": "probe-eth0",
+        "left_node": "probe",
+        "right": "lb-eth4",
+        "right_node": "lb"
+      },
+      {
+        "left": "s1-eth0",
+        "left_node": "s1",
+        "right": "lb-eth5",
+        "right_node": "lb"
+      },
+      {
+        "left": "s2-eth0",
+        "left_node": "s2",
+        "right": "lb-eth6",
+        "right_node": "lb"
+      },
+      {
+        "left": "s3-eth0",
+        "left_node": "s3",
+        "right": "lb-eth7",
+        "right_node": "lb"
+      }
+    ]
+  }
+}

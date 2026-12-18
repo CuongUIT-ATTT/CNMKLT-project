@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P4/SDN L4 Load Balancer — Live Data-Plane Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- TOP TELEMETRY BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">P4</div>
+        <div>
+          <div class="eyebrow">CNMKLT · BMv2 simple_switch_grpc · P4Runtime</div>
+          <h1>L4 VIP Load Balancer Demo Console</h1>
+        </div>
+      </div>
+
+      <div class="gate-strip" id="gate-strip">
+        <span class="gate-badge ok">G0 · 145/145</span>
+        <span class="gate-badge" id="badge-g1a">G1a · ...</span>
+        <span class="gate-badge" id="badge-g1b">G1b · ...</span>
+        <span class="gate-badge" id="badge-g2">G2 · ...</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn ghost" id="btn-verify-offline" title="Chạy lại make validate-config + static-contract + controller-dry-run">
+          <span class="dot cyan"></span> Xác minh G0/G1b
+        </button>
+        <button class="btn ghost" id="btn-reset-baseline">↺ Reset Baseline</button>
+      </div>
+    </header>
+
+    <!-- METRIC SPEC STRIP -->
+    <section class="spec-strip">
+      <div class="spec-cell">
+        <span class="spec-label">VIRTUAL IP (VIP)</span>
+        <span class="spec-val mono cyan" id="spec-vip">10.0.0.100:80</span>
+        <span class="spec-sub mono" id="spec-vip-mac">MAC 02:00:00:00:00:64</span>
+      </div>
+      <div class="spec-cell">
+        <span class="spec-label">P4 HASH PIPELINE</span>
+        <span class="spec-val mono">CRC16-ARC mod 192</span>
+        <span class="spec-sub">Khớp 48/48 gói BMv2 thực tế</span>
+      </div>
+      <div class="spec-cell">
+        <span class="spec-label">P4RUNTIME TABLES</span>
+        <span class="spec-val mono" id="spec-entries">205 entries</span>
+        <span class="spec-sub mono" id="spec-sha">sha256: ...</span>
+      </div>
+      <div class="spec-cell">
+        <span class="spec-label">G2 FAILOVER (LIVE)</span>
+        <span class="spec-val mono emerald" id="spec-failover">40.1 ms</span>
+        <span class="spec-sub" id="spec-failover-sub">Reconcile 64/192 buckets</span>
+      </div>
+      <div class="spec-cell">
+        <span class="spec-label">LIVE PACKET FLOWS</span>
+        <span class="spec-val mono" id="spec-flow-total">0</span>
+        <span class="spec-sub" id="spec-drop-total">Drops: 0</span>
+      </div>
+    </section>
+
+    <!-- MAIN ASYMMETRIC WORKBENCH -->
+    <main class="workbench">
+      <!-- LEFT STAGE: TOPOLOGY + PACKET TRACER -->
+      <section class="panel stage-panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">DATA-PLANE VISUALIZER · BIT-EXACT BMv2 HASH</div>
+            <h2>Sơ đồ mạng P4 &amp; Mô phỏng gói tin 5-Tuple</h2>
+          </div>
+          <div class="pill-group">
+            <span class="pill mono">VIP DNAT :80 → :8080</span>
+            <span class="pill mono">Reverse NAT :8080 → :80</span>
+          </div>
+        </div>
+
+        <!-- SVG TOPOLOGY -->
+        <div class="topo-wrap">
+          <svg id="topo-svg" viewBox="0 0 820 330" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <filter id="glow-cyan" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+              <linearGradient id="sw-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#111c30" />
+                <stop offset="100%" stop-color="#0b1220" />
+              </linearGradient>
+            </defs>
+
+            <!-- WIRES: Clients -> Switch -->
+            <path id="wire-c1" class="wire" d="M 178 66 C 255 66, 265 135, 325 148" />
+            <path id="wire-c2" class="wire" d="M 178 140 C 245 140, 265 158, 325 162" />
+            <path id="wire-c3" class="wire" d="M 178 214 C 255 214, 265 180, 325 176" />
+            <path id="wire-probe" class="wire dashed" d="M 178 286 C 255 286, 275 210, 338 205" />
+
+            <!-- WIRES: Switch -> Backends -->
+            <path id="wire-s1" class="wire wire-s1" d="M 495 146 C 560 135, 575 74, 638 74" />
+            <path id="wire-s2" class="wire wire-s2" d="M 495 165 C 560 165, 575 165, 638 165" />
+            <path id="wire-s3" class="wire wire-s3" d="M 495 184 C 560 195, 575 256, 638 256" />
+
+            <!-- ANIMATED PACKET ORBS -->
+            <circle id="pkt-in" r="6" class="pkt-orb cyan hidden" filter="url(#glow-cyan)" />
+            <circle id="pkt-out" r="6" class="pkt-orb emerald hidden" filter="url(#glow-cyan)" />
+            <circle id="pkt-rev" r="5" class="pkt-orb rev hidden" filter="url(#glow-cyan)" />
+
+            <!-- CLIENT NODES -->
+            <g class="node client-node" id="node-c1" data-client="c1" onclick="selectClient('c1')">
+              <rect x="20" y="40" width="158" height="52" rx="9" />
+              <text x="34" y="61" class="node-title">c1 · Client</text>
+              <text x="34" y="79" class="node-meta mono">10.0.0.1 · port 1</text>
+            </g>
+            <g class="node client-node" id="node-c2" data-client="c2" onclick="selectClient('c2')">
+              <rect x="20" y="114" width="158" height="52" rx="9" />
+              <text x="34" y="135" class="node-title">c2 · Client</text>
+              <text x="34" y="153" class="node-meta mono">10.0.0.2 · port 2</text>
+            </g>
+            <g class="node client-node" id="node-c3" data-client="c3" onclick="selectClient('c3')">
+              <rect x="20" y="188" width="158" height="52" rx="9" />
+              <text x="34" y="209" class="node-title">c3 · Client</text>
+              <text x="34" y="227" class="node-meta mono">10.0.0.3 · port 3</text>
+            </g>
+            <g class="node probe-node" id="node-probe">
+              <rect x="20" y="260" width="158" height="52" rx="9" />
+              <text x="34" y="281" class="node-title">probe · Health</text>
+              <text x="34" y="299" class="node-meta mono">10.0.0.50 · 500ms</text>
+            </g>
+
+            <!-- CENTRAL P4 SWITCH NODE -->
+            <g class="switch-node" id="node-switch">
+              <rect x="325" y="96" width="170" height="138" rx="14" fill="url(#sw-grad)" />
+              <text x="410" y="122" text-anchor="middle" class="sw-badge mono">P4 BMv2 SWITCH · lb</text>
+              <text x="410" y="146" text-anchor="middle" class="sw-vip mono">10.0.0.100:80</text>
+              <text x="410" y="167" text-anchor="middle" class="sw-meta mono">4 tables · 192 buckets</text>
+              <rect x="345" y="180" width="130" height="24" rx="6" class="sw-pill-bg" />
+              <text x="410" y="196" text-anchor="middle" class="sw-hash mono" id="svg-sw-status">READY · 205 rules</text>
+              <text x="410" y="221" text-anchor="middle" class="sw-sub mono">gRPC :50051</text>
+            </g>
+
+            <!-- BACKEND NODES -->
+            <g class="node backend-node s1" id="node-s1">
+              <rect x="638" y="40" width="164" height="68" rx="10" />
+              <circle cx="786" cy="56" r="5" class="status-dot" id="dot-s1" />
+              <text x="652" y="61" class="node-title">s1 · Backend</text>
+              <text x="652" y="78" class="node-meta mono">10.0.0.11:8080 · p5</text>
+              <text x="652" y="96" class="node-bkt mono" id="svg-bkt-s1">64 buckets · 0 flows</text>
+            </g>
+            <g class="node backend-node s2" id="node-s2">
+              <rect x="638" y="131" width="164" height="68" rx="10" />
+              <circle cx="786" cy="147" r="5" class="status-dot" id="dot-s2" />
+              <text x="652" y="152" class="node-title">s2 · Backend</text>
+              <text x="652" y="169" class="node-meta mono">10.0.0.12:8080 · p6</text>
+              <text x="652" y="187" class="node-bkt mono" id="svg-bkt-s2">64 buckets · 0 flows</text>
+            </g>
+            <g class="node backend-node s3" id="node-s3">
+              <rect x="638" y="222" width="164" height="68" rx="10" />
+              <circle cx="786" cy="238" r="5" class="status-dot" id="dot-s3" />
+              <text x="652" y="243" class="node-title">s3 · Backend</text>
+              <text x="652" y="260" class="node-meta mono">10.0.0.13:8080 · p7</text>
+              <text x="652" y="278" class="node-bkt mono" id="svg-bkt-s3">64 buckets · 0 flows</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- PACKET TRACER CONTROLS -->
+        <div class="tracer-bar">
+          <div class="field">
+            <label>Client</label>
+            <select id="inp-client">
+              <option value="c1">c1 (10.0.0.1)</option>
+              <option value="c2">c2 (10.0.0.2)</option>
+              <option value="c3">c3 (10.0.0.3)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Src Port</label>
+            <input type="number" id="inp-sport" value="31000" min="1024" max="65535" />
+          </div>
+          <div class="field">
+            <label>Kịch bản đích</label>
+            <select id="inp-target">
+              <option value="vip">VIP 10.0.0.100:80 (DNAT chuẩn)</option>
+              <option value="direct_s1">Bypass thẳng s1 10.0.0.11:8080 (Bị DROP)</option>
+              <option value="bad_port">Sai cổng VIP 10.0.0.100:443 (Bị DROP)</option>
+            </select>
+          </div>
+          <div class="tracer-btns">
+            <button class="btn primary" id="btn-send-pkt">▶ Gửi 1 gói</button>
+            <button class="btn accent" id="btn-burst-48">⚡ Burst 48 Flows (G2)</button>
+          </div>
+        </div>
+
+        <!-- PACKET TRACE RESULT -->
+        <div class="trace-box" id="trace-box">
+          <div class="trace-placeholder">Nhấn <b>▶ Gửi 1 gói</b> hoặc <b>⚡ Burst 48 Flows (G2)</b> để chạy hàm băm <code>CRC16-ARC mod 192</code> thực tế và xem biến đổi header DNAT / Reverse NAT.</div>
+        </div>
+      </section>
+
+      <!-- RIGHT DECK: BACKEND FAILOVER CONTROLS + LIVE SERVICES -->
+      <aside class="side-deck">
+        <section class="panel">
+          <div class="panel-head compact">
+            <div>
+              <div class="eyebrow">REAL CONTROLLER.DESIRED_STATE</div>
+              <h2>Điều khiển Failover &amp; Reintegration</h2>
+            </div>
+          </div>
+          <p class="hint">Mỗi nút gọi trực tiếp hàm Python thật <code>reassign_failed_buckets()</code> và <code>reintegrate_recovered_backend()</code> trong repo.</p>
+          <div id="backend-cards" class="backend-list"></div>
+        </section>
+
+        <section class="panel live-svc-panel">
+          <div class="panel-head compact">
+            <div>
+              <div class="eyebrow">LIVE SYSTEMD SERVICES · UBUNTU-DELL</div>
+              <h2>Probe dịch vụ thực (:8081 / :8082)</h2>
+            </div>
+            <div class="probe-controls">
+              <label class="toggle-lbl"><input type="checkbox" id="chk-autoprobes" /> Auto 3s</label>
+              <button class="btn sm ghost" id="btn-probe-now">↻ Probe</button>
+            </div>
+          </div>
+          <div id="live-svc-box" class="live-svc-grid">
+            <div class="muted">Đang kiểm tra 127.0.0.1:8081 &amp; :8082...</div>
+          </div>
+          <div class="live-svc-foot">
+            Thử tắt <code>cnmklt-backend-data</code> trên <a href="http://192.168.1.12:8888" target="_blank" rel="noopener">Server Hub (:8888)</a> để thấy <code>:8082/health</code> đổi sang <b>503</b> trực tiếp!
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- 192-BUCKET MATRIX & CONTROLLER JOURNAL -->
+    <section class="bucket-section">
+      <div class="panel matrix-panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">P4 TABLE · MyIngress.bucket_to_server (0..191)</div>
+            <h2>Ma trận 192 Hash Buckets trực tiếp</h2>
+          </div>
+          <div class="legend">
+            <span class="leg"><i class="sw s1"></i>s1</span>
+            <span class="leg"><i class="sw s2"></i>s2</span>
+            <span class="leg"><i class="sw s3"></i>s3</span>
+            <span class="leg"><i class="sw drop"></i>DROP</span>
+            <span class="leg"><i class="sw chg"></i>Vừa đổi</span>
+          </div>
+        </div>
+        <div class="matrix-meta">
+          <span id="bucket-diff-banner" class="mono">Chưa có chuyển đổi failover — 192/192 buckets ở trạng thái baseline (64 / 64 / 64).</span>
+          <span id="bucket-hover-info" class="mono muted">Rê chuột vào ô bucket để xem entry P4Runtime</span>
+        </div>
+        <div id="bucket-grid" class="bucket-grid"></div>
+      </div>
+
+      <div class="panel journal-panel">
+        <div class="panel-head compact">
+          <div>
+            <div class="eyebrow">RECONCILIATION AUDIT</div>
+            <h2>Nhật ký chuyển trạng thái</h2>
+          </div>
+        </div>
+        <div id="event-log" class="event-log"></div>
+      </div>
+    </section>
+
+    <!-- EVIDENCE & DEEP INSPECTION TABS -->
+    <section class="panel evidence-panel">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">VERIFIED ARTIFACTS · /home/cuong/CNMKLT-project/artifacts</div>
+          <h2>Bằng chứng kiểm thử sống G1a / G1b / G2 &amp; P4 Pipeline</h2>
+        </div>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="g2">G2 Failover &amp; Recovery</button>
+          <button class="tab" data-tab="g1b">G1b P4Runtime &amp; tcpdump</button>
+          <button class="tab" data-tab="g1a">G1a Topology &amp; Env</button>
+          <button class="tab" data-tab="tables">P4 4-Table &amp; Source</button>
+        </div>
+      </div>
+
+      <div id="verify-output-box" class="verify-box hidden"></div>
+
+      <div class="tab-body active" id="tab-g2"></div>
+      <div class="tab-body" id="tab-g1b"></div>
+      <div class="tab-body" id="tab-g1a"></div>
+      <div class="tab-body" id="tab-tables"></div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

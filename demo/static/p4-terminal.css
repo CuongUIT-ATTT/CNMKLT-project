@@ -1,0 +1,269 @@
+/* ==========================================================================
+   CNMKLT P4 Lab Terminal · OpenAI DESIGN.md Pro Pure Light Editorial Surface
+   Canvas #ffffff · Soft-cloud #f1f1f1 · Hairline #e5e7eb · Ink #000000
+   Ember #c93b00 strictly for failure cues · Focus ring #3b82f6
+   ========================================================================== */
+
+.lab-cli {
+  scroll-margin-top: 84px;
+  margin: 28px 0 32px;
+  text-align: left;
+  width: 100%;
+}
+
+.lab-cli-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin: 0 0 12px;
+}
+
+.lab-cli-heading .eyebrow {
+  margin: 0;
+}
+
+.lab-cli-heading h2 {
+  margin: 6px 0 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.26;
+  letter-spacing: -0.22px;
+  color: var(--ink);
+}
+
+#cli-state {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--hairline);
+  background: var(--soft-cloud);
+  color: var(--graphite);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#cli-state[data-status="running"] {
+  background: var(--canvas);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+#cli-state[data-status="pass"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+#cli-state[data-status="fail"] {
+  background: var(--canvas);
+  border-color: var(--accent-ember);
+  color: var(--accent-ember);
+}
+
+.lab-cli-screen {
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.lab-cli-output {
+  height: clamp(148px, 28vh, 280px);
+  overflow: auto;
+  padding: 16px 20px;
+  background: var(--soft-cloud);
+  color: var(--charcoal);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-cli-output p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.lab-cli-output .cli-welcome {
+  color: var(--graphite);
+}
+
+.lab-cli-output kbd {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.lab-cli-output .cli-command {
+  margin-top: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.lab-cli-output pre {
+  margin: 4px 0 10px;
+  padding: 0;
+  color: var(--charcoal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.lab-cli-output pre[data-kind="bad"] {
+  color: var(--accent-ember);
+}
+
+.lab-cli-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 18px;
+  border-top: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+
+.lab-prompt {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--steel);
+  white-space: nowrap;
+}
+
+#cli-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--hairline);
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  transition: border-color 0.15s ease;
+}
+
+#cli-input::placeholder {
+  color: var(--mute);
+}
+
+#cli-input:hover {
+  border-color: var(--ash);
+}
+
+#cli-input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-color: var(--ink);
+}
+
+.cli-exec {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cli-exec:hover:not(:disabled) {
+  background: var(--charcoal);
+}
+
+.cli-exec:disabled {
+  background: var(--ash);
+  cursor: wait;
+}
+
+.lab-cli-shortcuts {
+  margin: 12px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lab-cli-shortcuts span {
+  color: var(--steel);
+  font-size: 13px;
+  font-weight: 500;
+  margin-right: 4px;
+}
+
+.lab-cli-shortcuts button {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: var(--soft-cloud);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.lab-cli-shortcuts button:hover {
+  background: var(--hairline);
+}
+
+.lab-cli button:focus-visible,
+.lab-cli-output:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .lab-cli-form {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .lab-cli-output {
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+
+  .lab-prompt {
+    display: none;
+  }
+
+  .cli-exec {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}

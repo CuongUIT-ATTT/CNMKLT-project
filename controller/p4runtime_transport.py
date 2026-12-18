@@ -250,7 +250,7 @@ class BMv2P4RuntimeTransport:
             raise RuntimeError("P4Runtime readback requires current primary mastership")
         self._require_master(PipelineIdentity(self._device_id, "", ""))
         request = self.bindings.p4runtime_pb2.ReadRequest(device_id=self._device_id)
-        for table_name in ("MyIngress.backend_ips", "MyIngress.ipv4_forward_tbl", "MyIngress.reverse_nat", "MyIngress.bucket_to_server"):
+        for table_name in self.resolver.table_names():
             request.entities.add().table_entry.table_id = self.resolver.table(table_name).id
         entries = []
         for response in self.stub.Read(request, timeout=self.timeout_seconds):

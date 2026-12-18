@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P4 Lab · Theo dõi kiểm thử</title>
+<style>
+:root{color-scheme:light;--ink:#090909;--secondary:#515156;--faint:#67676e;--line:#e5e7eb;--soft:#f1f1f1;--dot:#a6a6aa;--tint:#f1f1f1;--accent:#55555c}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:15px/1.5 Inter,"Segoe UI",Arial,sans-serif;font-feature-settings:"ss01","calt","liga";text-rendering:optimizeLegibility}
+h1,h2,h3,p,dl,dd,ol,figure,pre{margin:0}
+h1,h2,h3,strong{font-weight:600;line-height:1.23}
+h1{font-size:clamp(32px,3vw,44px);letter-spacing:-.038em;font-weight:500}
+h2{font-size:22px;letter-spacing:-.025em}
+h3{font-size:17px;letter-spacing:-.015em}
+button,select,input{font:inherit;color:inherit}
+button,select{border:0;background:var(--soft);cursor:pointer;font-size:14px;font-weight:500;border-radius:999px;height:40px;padding:0 16px;transition:background-color .16s ease}
+select{padding:0 25px 0 13px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 12 12' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 4L6 8L10 4' stroke='black' stroke-width='1.35' fill='none'/%3E%3C/svg%3E");background-position:right 10px center;background-repeat:no-repeat}
+button:disabled,select:disabled{opacity:.45;cursor:not-allowed}
+button:not(:disabled):hover,select:not(:disabled):hover{background-color:#e6e6e6}
+:focus-visible,.search:focus-within{outline:2px solid #3b82f6;outline-offset:3px}
+#detail:focus{outline:none}
+.skip{position:fixed;left:8px;top:8px;color:white;background:black;padding:8px 16px;transform:translateY(-160%);z-index:5}
+.skip:focus{transform:none}
+.wrap{width:min(1320px,92vw);margin-inline:auto}
+.mast{border-bottom:1px solid var(--line)}
+.mast .wrap,.brand,.mode,.identity,.controls,.transport,.tools,.overview,.summary,.summary dt,figcaption{display:flex;align-items:center}
+.mast .wrap{min-height:68px;gap:19px}
+.brand{font-size:23px;font-weight:650;letter-spacing:-.04em;gap:10px}
+.product{border-left:1px solid #d4d4d4;padding-left:19px;font-size:14px;color:var(--secondary)}
+.mode{gap:7px;margin-left:auto;background:var(--soft);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:500}
+.overview{justify-content:space-between;padding:34px 0 32px;gap:24px}
+.overview p{margin-top:6px;color:var(--faint);font-size:14px}
+.overview p span{margin:0 5px}
+.summary{gap:clamp(14px,2.6vw,42px);font-variant-numeric:tabular-nums}
+.summary>div:first-child{padding-right:clamp(14px,2.6vw,42px);border-right:1px solid var(--line)}
+.summary dt{gap:7px;color:var(--secondary);font-weight:500;font-size:13px;white-space:nowrap}
+.summary dd{font-size:28px;font-weight:500;line-height:1.22;letter-spacing:-.03em;margin-top:5px}
+[data-status="running"]{--dot:#b96202;--accent:#894407;--tint:#fff0d9}
+[data-status="pass"],[data-status="up"],[data-status="online"]{--dot:#168363;--accent:#065c46;--tint:#e3f4ed}
+[data-status="fail"],[data-status="down"],[data-status="offline"]{--dot:#cc4939;--accent:#9d251e;--tint:#fcebe8}
+[data-status="pending"]{--dot:#a6a6aa;--accent:#55555c;--tint:#f1f1f1}
+.dot,#caseStatus:before{display:inline-block;width:8px;height:8px;background:var(--dot);border-radius:50%;flex:none}
+.workspace{display:grid;grid-template-columns:clamp(278px,25%,336px) minmax(0,1fr);gap:clamp(24px,3vw,48px);border-top:1px solid var(--line);padding-top:26px}
+.library{min-width:0;padding-right:24px;border-right:1px solid var(--line)}
+.tools{margin:17px 0 14px;gap:8px}
+.search{display:flex;align-items:center;gap:7px;min-width:0;flex:1;border:1px solid #dcdcdc;border-radius:99px;height:40px;padding:0 10px 0 13px;color:#68686e}
+.search input{background:none;min-width:0;border:0;width:100%;padding:0;outline:none;color:var(--ink);font-size:14px}
+.search input::placeholder{color:var(--faint)}
+.search svg{flex-shrink:0}
+#filter{width:101px;font-size:13px;padding-left:11px}
+#caseList{max-height:75vh;overflow:auto;scrollbar-width:thin;padding:3px}
+#caseList:empty:after{content:"Chưa có testcase.";font-size:14px;color:var(--faint);display:block;padding-block:12px}
+.case{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:5px 7px;min-height:74px;height:auto;width:100%;text-align:left;border-radius:6px;padding:13px 14px;background:white;margin:0 0 4px;position:relative;overflow-wrap:anywhere}
+.case:not(:disabled):hover{background:#f7f7f7}
+.case[aria-current="true"],.case.active,.case.selected{background:#f1f1f1}
+.case[aria-current="true"]:before,.case.active:before,.case.selected:before{position:absolute;content:"";width:3px;background:#151515;top:14px;bottom:14px;left:0;border-radius:3px}
+.case-id{grid-column:1;grid-row:1;font-size:13px;font-weight:600;color:var(--secondary)}
+.case .dot{grid-row:1;grid-column:2}
+.case-state{grid-row:1;grid-column:3;color:var(--accent);font-size:12px}
+.case-name{grid-column:1/-1;grid-row:2;font-size:15px;font-weight:550;line-height:1.42;letter-spacing:-.01em}
+#detail,.trace,.evidence>div{min-width:0}
+.identity{gap:12px;margin:0 0 10px;font-weight:550;font-size:14px}
+#caseStatus{border-radius:999px;display:inline-flex;align-items:center;gap:7px;background:var(--tint);color:var(--accent);padding:4px 11px;font-size:13px}
+#caseStatus:before{content:""}
+#caseTitle{font-size:clamp(23px,2.15vw,30px);letter-spacing:-.024em;font-weight:550;overflow-wrap:anywhere}
+#caseDesc{color:var(--secondary);margin-top:6px;max-width:78ch;overflow-wrap:anywhere}
+.transport{justify-content:space-between;gap:24px;margin:20px 0}
+.meter{flex:1;max-width:410px;min-width:0}
+#progressText{font-size:13px;font-weight:500;display:block;margin-bottom:7px;color:var(--secondary)}
+progress{display:block;appearance:none;border:none;width:100%;height:5px;border-radius:8px;overflow:hidden;background:#e8e8e8;color:black;accent-color:black}
+progress::-webkit-progress-bar{background:#e8e8e8}
+progress::-webkit-progress-value{background:black;border-radius:8px;transition:width .25s ease}
+progress::-moz-progress-bar{background:black}
+.controls{gap:8px;flex:none}
+#play{background:#070707;color:white;min-width:112px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+#play:hover:not(:disabled){background:#323232}
+#reset{display:grid;place-items:center;width:40px;padding:0}
+#speed{width:70px;background-color:white;border:1px solid var(--line)}
+#topology{padding:18px 21px 20px;border-radius:6px;background:#f6f6f6;overflow:hidden}
+figcaption{justify-content:space-between;gap:8px;color:var(--ink)}
+figcaption span{font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+.diagram{position:relative;height:180px;margin-top:15px;background-image:radial-gradient(#dddddd 0.8px,transparent 0.9px);background-size:15px 15px}
+.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:#c3c3c3;stroke-width:1.6;stroke-linecap:round}
+.wires path{vector-effect:non-scaling-stroke}
+:is([data-route="a"],[data-route="both"],[data-route="all"]) .toA,:is([data-route="b"],[data-route="both"],[data-route="all"]) .toB,:is([data-route="c"],[data-route="all"]) .toC,#topology:not([data-route="none"]) .origin{stroke:#121212;stroke-width:2.4;stroke-dasharray:9 7;animation:packet 1.2s linear infinite}
+@keyframes packet{to{stroke-dashoffset:-32}}
+.device{position:absolute;transform:translate(-50%,-50%);top:50%;width:22%;max-width:140px;border-radius:6px;border:1px solid #dedede;background:white;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:14px;line-height:1.3;padding:13px 3px;text-align:center}
+.device svg{margin-bottom:3px}
+.device span{font-size:12px;color:var(--secondary)}
+.client{left:12.5%}
+.switch{left:47%;background:#101010;color:white;border-color:#101010}
+.switch span{color:#d7d7d7}
+.backend{left:86%;width:27%;max-width:192px;flex-direction:row;gap:8px;min-height:46px;padding:7px 9px}
+.backend span{overflow-wrap:anywhere;color:var(--accent);min-width:0}
+#nodeA{top:14.45%}#nodeC{top:85.55%}
+:is([data-route="a"],[data-route="both"],[data-route="all"]) #nodeA,:is([data-route="b"],[data-route="both"],[data-route="all"]) #nodeB,:is([data-route="c"],[data-route="all"]) #nodeC{border-color:#111;box-shadow:inset 0 0 0 .5px #111}
+.evidence{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;margin-top:25px}
+.evidence h3{margin-bottom:15px}
+#steps{padding:0;list-style:none;counter-reset:stage}
+#steps li{position:relative;counter-increment:stage;min-height:48px;padding:2px 0 17px 39px;overflow-wrap:anywhere}
+#steps li:before{content:counter(stage);position:absolute;left:0;top:0;font-size:12px;font-weight:600;color:var(--accent);background:var(--tint);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;z-index:1}
+#steps li:not(:last-child):after{content:"";width:1px;background:#dfdfdf;position:absolute;left:12.5px;top:26px;bottom:0}
+#steps li[data-status="pass"]:before{content:"✓"}
+#steps li[data-status="fail"]:before{content:"×"}
+#steps li[data-status="running"]:before{box-shadow:0 0 0 1px var(--dot)}
+.step-name,.step-meta{display:block}
+.step-name{font-weight:550;font-size:14px}
+.step-meta{font-size:13px;color:var(--faint);margin-top:3px}
+.console{border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.console-caption{display:block;color:var(--faint);font-weight:500;font-size:12px;margin-bottom:5px}
+pre{font:13px/1.56 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:228px;overflow:auto}
+#command{font-weight:600;padding-bottom:13px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+#output{color:#333}
+.comparison>div{display:grid;grid-template-columns:85px 1fr;gap:10px;font-size:14px;padding:12px 0;overflow-wrap:anywhere}
+.comparison>div+div{border-top:1px solid var(--line)}
+.comparison dt{font-size:13px;color:var(--faint);font-weight:500}
+footer{font-size:13px;color:var(--faint);margin-top:30px;border-top:1px solid var(--line);padding:22px 0 34px}
+@media(max-width:1050px){
+.wrap{width:94vw}.workspace{grid-template-columns:260px minmax(0,1fr);gap:24px}.library{padding-right:16px}.controls{gap:6px}.meter{max-width:none}.transport{gap:15px}.summary{gap:20px}.summary>div:first-child{padding-right:20px}.backend{gap:5px}.evidence{grid-template-columns:minmax(0,.7fr) minmax(0,1fr);gap:16px}.tools{flex-wrap:wrap}.search{flex-basis:120px}#topology{padding:15px}.overview{padding-block:25px}.product{font-size:13px}
+}
+@media(max-width:900px){
+.overview{align-items:flex-start;flex-direction:column;gap:20px}.summary{width:100%;gap:0;justify-content:space-between}.summary>div:first-child{padding-right:6vw}.workspace{grid-template-columns:235px minmax(0,1fr);gap:20px}.tools{flex-direction:column;align-items:stretch}.search{flex:0 0 40px}#filter{width:100%}.transport{align-items:stretch;flex-direction:column}.evidence{grid-template-columns:1fr}.backend{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;gap:3px 6px;align-content:center;padding:4px}.backend span{grid-column:1/-1}.device{font-size:13px}.diagram{height:200px}.controls{flex-wrap:wrap}
+}
+@media(max-width:720px){
+.wrap{width:calc(100% - 36px)}.mast .wrap{min-height:58px;gap:12px}.brand{font-size:20px;gap:7px}.brand svg{width:27px}.product{display:none}.mode{font-size:12px}.overview{padding:22px 0 16px}.summary dd{font-size:23px}.summary dt{font-size:12px;gap:4px}.summary dt .dot{width:6px;height:6px}.summary>div:first-child{padding-right:3vw}.workspace{display:block;padding-top:17px}.library{border-right:0;border-bottom:1px solid var(--line);padding:0 0 14px;margin-bottom:17px}.library h2{font-size:18px}.tools{flex-direction:row;margin:10px 0;gap:8px}.search{flex:1;height:40px}#filter{width:119px}#caseList{max-height:183px}.case{min-height:56px;padding:9px 12px;gap:3px 6px}.case-name{font-size:14px}.case-id{font-size:12px}.identity{margin-bottom:8px}.transport{margin:14px 0;gap:13px}.controls{gap:6px}.controls button{padding-inline:12px;font-size:13px}#play{min-width:96px}#reset{width:40px;padding:0}#speed{width:64px;font-size:13px;padding-left:9px}.diagram{height:188px;margin-top:8px}.device{font-size:12px}.device span{font-size:11px}.client,.switch{width:25%}.device svg{width:24px;height:24px}.backend{width:28%;min-height:48px}.backend span{line-height:1.18}#topology{padding:14px 11px}.evidence{gap:12px;margin-top:20px}.evidence h3{margin-bottom:13px}figcaption{align-items:flex-start;flex-direction:column;gap:3px}figcaption span{font-size:12px}#steps li{padding-bottom:14px;min-height:42px}.comparison>div{grid-template-columns:76px 1fr}
+}
+@media(max-width:380px){.wrap{width:calc(100% - 24px)}.summary dt .dot{display:none}.summary dt{font-size:11px}.controls{gap:4px}#play{min-width:85px}.controls button{padding-inline:9px}.device{font-size:11px}.mode{padding:6px 8px}.backend{padding-inline:2px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+</style>
+
+<style>.live-panel{border:1px solid #e5e7eb;border-radius:6px;padding:24px;margin:0 0 30px;background:#fff}
+.live-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:20px}
+.live-head h2,.demo-bar h2{font-size:24px;line-height:1.2;margin:0 0 6px}
+.live-panel p,.demo-bar p{color:#47484f;font-size:14px;line-height:1.5;margin:.25rem 0 .55rem}
+.live-head a{font-weight:600;color:#1b1b1b;text-underline-offset:3px;white-space:nowrap}
+.live-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.live-grid>div{min-width:0;background:#f7f7f7;padding:16px;border-radius:6px}
+.live-grid h3{margin:0 0 8px;font-size:17px}.live-grid progress{display:block;width:100%;height:8px;margin:8px 0 12px}
+.live-panel details{min-width:0;border-top:1px solid #dedee0;padding:9px 0;font-size:14px}
+.live-panel summary{cursor:pointer;font-weight:580;display:list-item;line-height:1.5}
+.live-panel summary span{display:inline-block;margin-left:8px;color:#454545}.live-panel summary [data-status=pass]{color:#146034}.live-panel summary [data-status=fail]{color:#a02d12}.live-panel summary [data-status=running]{color:#17428c}
+.live-panel pre{background:#fff;border:1px solid #eee;max-height:13rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;margin:6px 0;font:12px/1.6 ui-monospace,monospace}
+.live-panel code{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace}
+.demo-bar{display:flex;margin:18px 0 14px}.demo-bar h2{font-size:23px}
+@media(max-width:720px){.live-grid{grid-template-columns:1fr}.live-head{flex-wrap:wrap}.live-panel{padding:14px}.live-grid>div{padding:12px}}</style>
+</head>
+<body>
+<a href="#detail" class="skip">Đến chi tiết kiểm thử</a>
+<header class="mast"><div class="wrap">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9q4 0 4 4v8q0 4 4 4h9M3 16h26M3 24h9q4 0 4-4v-8q0-4 4-4h9"/></g></svg>P4 Lab</div>
+  <span class="product">Cân bằng tải L4</span>
+  <span class="mode"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="m6.5 5 4 3-4 3Z" fill="currentColor"/></svg>Kết quả lab + mô phỏng</span>
+</div></header>
+<main class="wrap">
+  <section class="overview" aria-labelledby="overviewTitle">
+    <div><h1 id="overviewTitle">Theo dõi kiểm thử</h1><p>P4 / SDN <span>·</span> BMv2 <span>·</span> P4Runtime</p></div>
+    <dl class="summary">
+      <div><dt>Tổng số</dt><dd id="total">—</dd></div>
+      <div><dt><i class="dot" data-status="running"></i>Đang chạy</dt><dd id="running">—</dd></div>
+      <div><dt><i class="dot" data-status="pass"></i>Đạt</dt><dd id="passed">—</dd></div>
+      <div><dt><i class="dot" data-status="fail"></i>Không đạt</dt><dd id="failed">—</dd></div>
+      <div><dt><i class="dot" data-status="pending"></i>Chờ</dt><dd id="pending">—</dd></div>
+    </dl>
+  </section>
+<section id="live" class="live-panel" aria-labelledby="live-title">
+ <div class="live-head"><div><h2 id="live-title">Kết quả từ lab</h2><p>G0 cập nhật khi chạy qua SSH. G1a, G1b và G2 là kết quả đã lưu gần nhất, không phải lượt chạy mới.</p></div><a href="/static/p4-legacy-console.html">Mở console cũ ↗</a></div>
+ <div class="live-grid">
+  <div><h3>G0 · Kiểm tra trực tiếp</h3><p id="live-state" role="status">Đang đọc trạng thái…</p><progress id="live-progress" max="3" value="0" aria-label="Số bước G0 hoàn tất"></progress><div id="live-steps"></div>
+  <details><summary>Chạy lại qua SSH</summary><code>ssh ubuntu-dell 'python3 ~/cnmklt-demo/p4_run_g0.py'</code><p>Chỉ chạy ba kiểm tra G0 có sẵn. Trình duyệt không chạy lệnh.</p></details></div>
+  <div><h3>Lượt chạy đã lưu</h3><p id="saved-state" role="status">Đang đọc kết quả…</p><div id="saved-results"></div></div>
+ </div>
+</section>
+<section class="demo-bar" aria-labelledby="demo-title"><div><h2 id="demo-title">Phát lại mô phỏng</h2><p>Chọn testcase để xem từng bước, đầu ra mẫu và đường đi trên sơ đồ.</p></div></section>
+  <div class="workspace">
+    <aside class="library" aria-label="Danh sách kiểm thử">
+      <h2>Testcase</h2>
+      <div class="tools">
+        <label class="search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="8" cy="8" r="5.7"/><path d="m12 12 5.5 5.5"/></svg><input type="search" id="search" aria-label="Tìm theo mã hoặc tên testcase" placeholder="Tìm testcase"></label>
+        <select id="filter" aria-label="Lọc theo trạng thái"><option value="all">Tất cả</option><option value="running">Đang chạy</option><option value="pass">Đạt</option><option value="fail">Không đạt</option><option value="pending">Chờ</option></select>
+      </div>
+      <div id="caseList" role="group" aria-label="Chọn testcase"></div>
+    </aside>
+    <article id="detail" tabindex="-1" aria-labelledby="caseTitle">
+      <header class="detail-head">
+        <div class="identity"><span id="caseId">P4</span><span id="caseStatus" data-status="pending" role="status">Chờ</span></div>
+        <h2 id="caseTitle">Chi tiết kiểm thử</h2>
+        <p id="caseDesc"></p>
+      </header>
+      <div class="transport">
+        <div class="meter"><span id="progressText">Chưa bắt đầu</span><progress id="progress" max="100" value="0" aria-label="Tiến độ testcase"></progress></div>
+        <div class="controls">
+          <button type="button" id="play">Phát demo</button>
+          <button type="button" id="next">Bước tiếp</button>
+          <button type="button" id="reset" aria-label="Đặt lại testcase" title="Đặt lại testcase"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1.2 6M3 3v5h5"/></svg></button>
+          <select id="speed" aria-label="Tốc độ phát"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+        </div>
+      </div>
+      <figure id="topology" data-route="none" aria-labelledby="mapTitle">
+        <figcaption><h3 id="mapTitle">Đường đi của gói tin</h3><span>CRC16-ARC · 192 bucket</span></figcaption>
+        <div class="diagram">
+          <svg class="wires" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
+            <path class="origin" d="M125 90H470"/>
+            <path class="toA" d="M470 90H635Q660 90 660 72V44Q660 26 685 26H860"/>
+            <path class="toB" d="M470 90H860"/>
+            <path class="toC" d="M470 90H635Q660 90 660 108V136Q660 154 685 154H860"/>
+          </svg>
+          <div class="device client">
+            <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="26" height="17" rx="2"/><path d="M16 22v5M10 27h12"/></svg>
+            <strong>Máy khách</strong><span>Client</span>
+          </div>
+          <div class="device switch">
+            <svg width="31" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="28" height="22" rx="3"/><path d="M8 12h16m-4-3 4 3-4 3M24 20H8m4-3-4 3 4 3"/></svg>
+            <strong>P4 Switch</strong><span>VIP :80</span>
+          </div>
+          <div class="device backend" id="nodeA" data-status="pending"><i class="dot"></i><strong>s1</strong><span id="statusA">Sẵn sàng</span></div>
+          <div class="device backend" id="nodeB" data-status="pending"><i class="dot"></i><strong>s2</strong><span id="statusB">Sẵn sàng</span></div>
+          <div class="device backend" id="nodeC" data-status="pending"><i class="dot"></i><strong>s3</strong><span id="statusC">Sẵn sàng</span></div>
+        </div>
+      </figure>
+      <section class="evidence">
+        <div><h3>Các bước chạy</h3><ol id="steps" aria-label="Tiến trình từng bước"></ol></div>
+        <div class="trace">
+          <h3>Lệnh và kết quả</h3>
+          <div class="console"><span class="console-caption">Lệnh mô phỏng</span><pre id="command" tabindex="0">—</pre><span class="console-caption">Đầu ra</span><pre id="output" tabindex="0" aria-live="polite">—</pre></div>
+          <dl class="comparison"><div><dt>Mong đợi</dt><dd id="expected">—</dd></div><div><dt>Thực tế</dt><dd id="actual">—</dd></div></dl>
+        </div>
+      </section>
+    </article>
+  </div>
+  <footer>Chế độ demo chỉ phát lại dữ liệu mẫu, không gửi lệnh đến thiết bị.</footer>
+</main>
+<script>
+const CASES=[
+  {
+    "id": "G0",
+    "title": "Kiểm tra cấu hình",
+    "desc": "Xác thực cấu hình tĩnh cho 3 backend, 192 bucket và VIP :80.",
+    "steps": [
+      {
+        "name": "Xác thực cấu hình",
+        "command": "make validate-config",
+        "output": "[Mô phỏng] Cấu hình hợp lệ: 3 backend, 192 bucket, VIP :80.",
+        "expected": "Cú pháp hợp lệ, đủ 3 backend và 192 bucket.",
+        "actual": "Đạt: cú pháp đúng, đủ 3 backend và 192 bucket.",
+        "route": "none",
+        "health": [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Kiểm tra hợp đồng tĩnh",
+        "command": "make static-contract",
+        "output": "[Mô phỏng] Hợp đồng khớp: mỗi backend 64 bucket trên VIP :80.",
+        "expected": "Phân bổ tĩnh 64/64/64 và quy tắc định tuyến khớp.",
+        "actual": "Đạt: toàn bộ quy tắc 64/64/64 đều hợp lệ.",
+        "route": "none",
+        "health": [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Chạy thử bộ điều khiển",
+        "command": "make controller-dry-run",
+        "output": "[Mô phỏng] Chạy thử thành công: sẵn sàng nạp bảng 192 bucket.",
+        "expected": "Sinh kế hoạch định tuyến VIP :80 không phát sinh lỗi.",
+        "actual": "Đạt: kế hoạch chạy thử hợp lệ, không có cảnh báo.",
+        "route": "none",
+        "health": [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        "ok": true
+      }
+    ]
+  },
+  {
+    "id": "G1a",
+    "title": "Kiểm tra tôpô",
+    "desc": "Xác minh 3 backend A, B, C hoạt động và liên kết đúng với VIP :80.",
+    "steps": [
+      {
+        "name": "Khởi chạy 3 backend",
+        "command": "[Bước mô phỏng] Kiểm tra trạng thái sẵn sàng của 3 backend",
+        "output": "[Mô phỏng] Backend s1, s2, s3 đã sẵn sàng tiếp nhận lưu lượng.",
+        "expected": "Cả 3 backend đạt trạng thái trực tuyến.",
+        "actual": "Đạt: 3 backend s1, s2, s3 đều trực tuyến.",
+        "route": "none",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Liên kết VIP :80",
+        "command": "[Bước mô phỏng] Xác nhận liên kết VIP :80 với cụm 3 backend",
+        "output": "[Mô phỏng] VIP :80 đã gắn vào đủ 3 backend s1, s2, s3.",
+        "expected": "VIP :80 nhận diện trọn vẹn 3 backend trực tuyến.",
+        "actual": "Đạt: VIP :80 kết nối đầy đủ 3 backend.",
+        "route": "all",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Nạp bảng 192 bucket",
+        "command": "[Bước mô phỏng] Đối chiếu bảng phân bổ 192 bucket theo tỷ lệ 64 mỗi backend",
+        "output": "[Mô phỏng] Bảng định tuyến hiển thị s1 64, s2 64, s3 64 bucket.",
+        "expected": "Tổng 192 bucket không trùng, chia đều 64/64/64.",
+        "actual": "Đạt: đủ 192 bucket, mỗi backend giữ đúng 64.",
+        "route": "all",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      }
+    ]
+  },
+  {
+    "id": "G1b",
+    "title": "Lưu lượng cơ sở",
+    "desc": "Kiểm chứng định tuyến và cân bằng tải cơ bản qua VIP :80.",
+    "steps": [
+      {
+        "name": "Định tuyến phiên mẫu",
+        "command": "[Bước mô phỏng] Gửi phiên mẫu cố định về backend A qua VIP :80",
+        "output": "[Mô phỏng] Phiên mẫu đi đúng bucket thuộc backend s1, phản hồi nhanh.",
+        "expected": "Phiên cùng khóa băm đi ổn định vào backend s1.",
+        "actual": "Đạt: toàn bộ gói phiên mẫu đi vào backend s1.",
+        "route": "a",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Phân tải đa phiên",
+        "command": "[Bước mô phỏng] Đo phân bổ tải đều trên 3 backend qua VIP :80",
+        "output": "[Mô phỏng] Tỷ lệ nhận tải: s1 33,3%, s2 33,4%, s3 33,3%.",
+        "expected": "Lưu lượng chia đều cho 3 backend, sai lệch dưới 2%.",
+        "actual": "Đạt: tải phân bố đồng đều trên s1, s2, s3.",
+        "route": "all",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Ổn định bảng bucket",
+        "command": "[Bước mô phỏng] Kiểm tra độ ổn định 192 bucket sau tải cơ sở",
+        "output": "[Mô phỏng] Giữ nguyên 192 bucket 64/64/64, không phát sinh rớt gói.",
+        "expected": "Không xáo trộn bảng bucket, tỷ lệ thành công 100%.",
+        "actual": "Đạt: 192 bucket ổn định, 0 phiên lỗi.",
+        "route": "all",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      }
+    ]
+  },
+  {
+    "id": "G2",
+    "title": "Chuyển dự phòng và phục hồi",
+    "desc": "Kiểm tra một backend ngừng hoạt động rồi quay lại trên VIP :80.",
+    "steps": [
+      {
+        "name": "Backend C ngừng hoạt động",
+        "command": "[Bước mô phỏng] Mô phỏng ngắt backend C và quan sát chuyển tải VIP :80",
+        "output": "[Mô phỏng] Backend C ngoại tuyến; 192 bucket dồn sang s1 96, s2 96.",
+        "expected": "Loại backend s3, chuyển toàn bộ tải sang s1 và s2.",
+        "actual": "Đạt: VIP :80 định tuyến sang s1 và s2, không mất kết nối.",
+        "route": "both",
+        "health": [
+          "online",
+          "online",
+          "offline"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Backend C đang phục hồi",
+        "command": "[Bước mô phỏng] Theo dõi backend s3 trong giai đoạn kiểm tra phục hồi",
+        "output": "[Mô phỏng] Backend C đang phục hồi; bảng tạm giữ s1 96, s2 96 bucket.",
+        "expected": "Giữ tải trên s1 và s2 cho đến khi C vượt ngưỡng ổn định.",
+        "actual": "Đạt: ghi nhận trạng thái phục hồi, chưa cấp lại tải sớm.",
+        "route": "both",
+        "health": [
+          "online",
+          "online",
+          "recovering"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Backend C hoạt động trở lại",
+        "command": "[Bước mô phỏng] Xác nhận backend s3 trở lại và cân bằng 192 bucket",
+        "output": "[Mô phỏng] Backend s3 trực tuyến; 192 bucket chia lại 64/64/64.",
+        "expected": "Cả 3 backend cùng trực tuyến và nhận tải đều.",
+        "actual": "Đạt: khôi phục cân bằng 64/64/64 trên VIP :80.",
+        "route": "all",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      }
+    ]
+  },
+  {
+    "id": "G2-neg",
+    "title": "Lỗi giả lập: Sự cố chuyển dự phòng",
+    "desc": "Ví dụ lỗi giả lập khi backend C ngoại tuyến nhưng bảng 192 bucket không cập nhật.",
+    "steps": [
+      {
+        "name": "Kiểm tra trạng thái đầu",
+        "command": "[Bước mô phỏng] Xác nhận 3 backend trực tuyến trước khi tiêm lỗi giả lập",
+        "output": "[Mô phỏng] Ba backend trực tuyến, 192 bucket chia 64/64/64.",
+        "expected": "Cụm VIP :80 ổn định trước khi bắt đầu lỗi giả lập.",
+        "actual": "Đạt: cả 3 backend trực tuyến, đủ 192 bucket.",
+        "route": "all",
+        "health": [
+          "online",
+          "online",
+          "online"
+        ],
+        "ok": true
+      },
+      {
+        "name": "Treo cập nhật (lỗi giả lập)",
+        "command": "[Bước mô phỏng] Tiêm lỗi giả lập ngắt backend C nhưng treo cập nhật bucket",
+        "output": "[Mô phỏng] Lỗi giả lập: backend C ngoại tuyến nhưng 64 bucket vẫn trỏ về s3.",
+        "expected": "Chuyển 64 bucket của C sang s1 và s2 thành 96/96.",
+        "actual": "Thất bại: bảng giữ 64/64/64, lưu lượng vào C bị lỗi.",
+        "route": "c",
+        "health": [
+          "online",
+          "online",
+          "offline"
+        ],
+        "ok": false
+      },
+      {
+        "name": "Không đạt cổng phục hồi",
+        "command": "[Bước mô phỏng] Kiểm định ngưỡng chuyển dự phòng sau lỗi giả lập trên VIP :80",
+        "output": "[Mô phỏng] Lỗi giả lập: backend s3 kẹt phục hồi, mất 33,3% lưu lượng.",
+        "expected": "Phục hồi 64/64/64 và tỷ lệ phản hồi thành công 100%.",
+        "actual": "Thất bại: quá hạn kiểm định, kịch bản lỗi giả lập bị từ chối.",
+        "route": "none",
+        "health": [
+          "online",
+          "online",
+          "recovering"
+        ],
+        "ok": false
+      }
+    ]
+  }
+];
+
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+const set=(id,text)=>{$(id).textContent=text;};
+const stat=(id,state)=>{$(id).dataset.status=state;};
+const labels={pending:'Chưa chạy',running:'Đang chạy',pass:'Đạt',fail:'Không đạt'};
+const states=Object.fromEntries(CASES.map(c=>[c.id,{at:-1,status:'pending'}]));
+let id=CASES[0].id,timer=null;
+const current=()=>CASES.find(c=>c.id===id);
+const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
+function list(){
+ const focused=document.activeElement?.dataset?.id;
+ const f=$('filter').value,q=plain($('search').value.trim());
+ const visible=CASES.filter(c=>(f==='all'||states[c.id].status===f)&&plain(c.id+' '+c.title).includes(q));
+ const fragment=document.createDocumentFragment();let restore;
+ for(const c of visible){
+   const s=states[c.id].status,b=el('button','case');b.type='button';
+   b.dataset.id=c.id;b.dataset.status=s;b.setAttribute('aria-current',String(c.id===id));
+   b.append(el('span','case-id',c.id),el('span','case-name',c.title),el('span','dot'),el('span','case-state',labels[s]));
+   b.addEventListener('click',()=>{stop();id=c.id;render();});fragment.append(b);if(c.id===focused)restore=b;
+ }
+ if(!visible.length)fragment.append(el('p','case-empty','Không có testcase phù hợp.'));
+ $('caseList').replaceChildren(fragment);if(restore)restore.focus({preventScroll:true});
+}
+function render(){
+ const c=current(),s=states[id],step=c.steps[s.at];
+ const tally={pending:0,running:0,pass:0,fail:0};Object.values(states).forEach(x=>tally[x.status]++);
+ for(const [key,value] of Object.entries({total:CASES.length,passed:tally.pass,failed:tally.fail,running:tally.running,pending:tally.pending}))set(key,String(value));
+ list();set('caseId',c.id);set('caseTitle',c.title);set('caseDesc',c.desc);
+ set('caseStatus',labels[s.status]);stat('caseStatus',s.status);
+ const completed=s.at+1;
+ set('progressText',completed+' / '+c.steps.length+' bước');$('progress').value=100*completed/c.steps.length;
+ const entries=c.steps.map((x,i)=>{
+   const li=el('li',''),st=i>s.at?'pending':x.ok?'pass':'fail';
+   li.dataset.status=st;li.append(el('span','step-name',x.name),el('span','step-meta',i===s.at?'Đang xem · '+labels[st]:labels[st]));
+   if(i===s.at)li.setAttribute('aria-current','step');return li;});
+ $('steps').replaceChildren(...entries);
+ set('command',step?.command??'Chọn “Bước tiếp” hoặc “Phát demo”.');
+ set('output',step?.output??'Chưa có đầu ra mô phỏng.');
+ set('expected',step?.expected??'Hiện khi chạy bước đầu tiên.');
+ set('actual',step?.actual??'Chưa chạy.');
+ $('topology').dataset.route=step?.route??'none';
+ const health={online:'Sẵn sàng',offline:'Ngừng phục vụ',recovering:'Đang khôi phục',unknown:'Không đo'};
+ ['A','B','C'].forEach((x,i)=>{const v=step?.health[i]??'online';stat('node'+x,v);set('status'+x,health[v]??'Không rõ');});
+ $('next').disabled=completed===c.steps.length;
+ set('play',timer!==null?'Tạm dừng':(completed===c.steps.length?'Phát lại':'Phát demo'));
+ $('play').setAttribute('aria-pressed',String(timer!==null));
+}
+function stop(){if(timer!==null){clearTimeout(timer);timer=null;}}
+function reset(){stop();states[id]={at:-1,status:'pending'};render();}
+function advance(){const c=current(),s=states[id];if(s.at+1>=c.steps.length){stop();render();return;}
+ s.at++;s.status=s.at+1===c.steps.length?(c.steps.every(x=>x.ok)?'pass':'fail'):'running';
+ if(s.status!=='running')stop();render();
+}
+function queue(){
+ const delay=1500/Number($('speed').value||1);
+ timer=setTimeout(()=>{timer=null;if(states[id].at+2<current().steps.length)queue();advance();},delay);
+}
+$('play').addEventListener('click',()=>{if(timer!==null){stop();render();return;}
+ if(states[id].at+1===current().steps.length)states[id]={at:-1,status:'pending'};
+ queue();advance();
+});
+$('next').addEventListener('click',()=>{stop();advance();});
+$('reset').addEventListener('click',reset);
+$('search').addEventListener('input',list);$('filter').addEventListener('change',list);
+$('speed').addEventListener('change',()=>{if(timer!==null){stop();queue();render();}});
+render();
+})();
+
+</script>
+<script>(() => {
+'use strict';
+const get=id=>document.getElementById(id),set=(id,t)=>{if(get(id).textContent!==t)get(id).textContent=t;};
+const vn={pending:'Chờ',running:'Đang chạy',pass:'Đạt',fail:'Không đạt',skipped:'Bỏ qua',interrupted:'Gián đoạn'};
+const norm=s=>{let k=String(s??'').toLowerCase();return k==='passed'||k==='ok'||k==='success'?'pass':k==='failed'||k==='error'?'fail':k;};
+const label=s=>vn[norm(s)]??(s?String(s):'Chưa có');
+const dom=(tag,t)=>{const e=document.createElement(tag);if(t)e.textContent=t;return e;};
+const box=(title,status,log,opened,id)=>{const d=dom('details');d.open=opened;d.dataset.item=id;const sm=dom('summary',title);const v=dom('span',label(status));v.dataset.status=norm(status);sm.append(v);d.append(sm,dom('pre',log||'Chưa có đầu ra.'));return d;};
+const stamp=x=>{if(!x)return'';const d=new Date(x);return Number.isNaN(d.valueOf())?String(x):d.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});};
+async function read(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error(String(r.status));return r.json();}
+let oldRun='',oldSaved='',busy=false,started=false;
+async function progress(){
+ try{
+  const r=await read('/static/p4-g0-progress.json');
+  const total=r.steps.length,n=r.steps.filter(s=>['pass','fail','skipped','interrupted'].includes(s.status)).length;
+  const lag=r.status==='running'&&Date.now()-new Date(r.updated_at).valueOf()>65000;
+  set('live-state',(lag?'Mất tín hiệu lượt chạy':label(r.status))+' · '+n+'/'+total+' bước · '+stamp(r.updated_at));
+  get('live-progress').max=total;get('live-progress').value=n;
+  const key=JSON.stringify(r);if(key===oldRun)return;oldRun=key;
+  const open=new Set([...get('live-steps').querySelectorAll('details[open]')].map(x=>x.dataset.item));
+  get('live-steps').replaceChildren(...r.steps.map(s=>box(s.command,s.status,
+    '$ '+s.command+'\n'+(s.output||'Chưa có đầu ra.')+(typeof s.code==='number'?'\nMã thoát: '+s.code:''),
+    open.has(s.id)||s.status==='running'||s.status==='fail',s.id)));
+ }catch(e){set('live-state',String(e.message)==='404'?'Chưa có lượt G0 được ghi nhận.':'Tạm thời không đọc được tiến độ G0.');}
+}
+async function history(){
+ try{
+  const r=await read('/api/evidence');const compact=['g1a','g1b','g2'].map(k=>[k,r[k]]);
+  const key=JSON.stringify(compact);if(key===oldSaved)return;oldSaved=key;
+  set('saved-state','Chỉ đọc bằng chứng từ API của lab.');
+  const open=new Set([...get('saved-results').querySelectorAll('details[open]')].map(x=>x.dataset.item));
+  get('saved-results').replaceChildren(...compact.map(([k,v])=>{
+   const rows=[];
+   if(v){
+    rows.push('Lượt: '+(v.run_id??'Không có mã'), 'Kết thúc: '+(stamp(v.finished_at)||'Chưa ghi nhận'));
+    if(k==='g1a') for(const c of v.cases??[])rows.push(c.id+': '+label(c.status));
+    if(k==='g1b'){rows.push('Backend nhận VIP: '+(v.vip_backend??'Chưa ghi nhận'),'Mục cấu hình mong đợi: '+(v.desired_entry_count??'Chưa ghi nhận'));}
+    if(k==='g2')for(const [id,s] of Object.entries(v.cases_status??{})) {
+      const dist=Object.entries(v.distributions?.[id]??{}).map(([k,n])=>k+': '+n).join(', ');
+      rows.push(id+': '+label(s)+(dist?' · '+dist:''));
+    }
+   }
+   return box(k.toUpperCase(),v?.status,rows.join('\n')||'Chưa có dữ liệu lưu.',open.has(k)||k==='g2',k);
+  }));
+ }catch{set('saved-state','Không đọc được bằng chứng. Sẽ thử lại.');}
+}
+async function tick(){if(document.hidden||busy)return;busy=true;try{await progress();}finally{busy=false;}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();history();}});
+tick();history();setInterval(tick,1200);setInterval(()=>{if(!document.hidden)history();},12000);
+})();</script>
+</body>
+</html>

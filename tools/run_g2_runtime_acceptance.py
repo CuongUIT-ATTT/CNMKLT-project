@@ -33,6 +33,8 @@ from controller.p4info import P4InfoResolver
 from controller.p4runtime_transport import BMv2P4RuntimeTransport
 from controller.pipeline import load_pipeline_identity
 from controller.reconciler import Reconciler
+from controller.recovery_pin import release_closed_pins, safe_failback_state
+from recovery_hold_runtime import close_flows, cleanup_flows, finish_crossing, stage_flows, start_crossing
 from check_p4info_contract import validate as validate_p4info_contract
 from g1a_safety import (
     PRE_FLIGHT_MAX_AGE_SECONDS,
@@ -91,8 +93,9 @@ def _expected(args: argparse.Namespace, config: ControllerConfig) -> dict[str, A
     pipeline_json = project_path(args.pipeline_json, require_regular=True)
     manifest = project_path(args.manifest, require_regular=True)
     controller_config = project_path(args.controller_config, require_regular=True)
-    identity = load_pipeline_identity(p4info, pipeline_json, manifest, config.lab.device_id)
-    return {
+    protected = bool(getattr(args, "protect_failback", False))
+    identity = load_pipeline_identity(p4info, pipeline_json, manifest, config.lab.device_id, recovery_pins=protected)
+    expected = {
         "pipeline": identity.__dict__,
         "artifact_sha256": _artifact_hashes(p4info, pipeline_json, manifest, controller_config),
         "controller_source_sha256": _sha256_tree(ROOT / "controller"),
@@ -102,7 +105,21 @@ def _expected(args: argparse.Namespace, config: ControllerConfig) -> dict[str, A
         "thrift_port": config.lab.thrift_port,
         "expected_interfaces": [name for _, name in expected_interface_pairs(config.lab)],
         "exercise_all_down": bool(args.exercise_all_down),
+        "protect_failback": protected,
+        "helper_sha256": sha256_file(TOOLS / "recovery_hold_runtime.py"),
+        "holder_sha256": sha256_file(TOOLS / "recovery_hold_client.py"),
+        "backend_sha256": sha256_file(ROOT / "services/backend_data/app.py"),
     }
+    if getattr(args, "exercise_rps_ladder", False):
+        expected["exercise_rps_ladder"] = True
+        expected["rps_worker_sha256"] = sha256_file(TOOLS / "testcases-v2" / "tc01_rps_ladder.py")
+    if getattr(args, "exercise_tc03", False):
+        expected["exercise_tc03"] = True
+        expected["tc03_sha256"] = {
+            name: sha256_file(TOOLS / "acceptance_v2" / name)
+            for name in ("tc03_runtime.py", "cases34.py")
+        }
+    return expected
 
 
 def make_preflight(args: argparse.Namespace) -> dict[str, Any]:
@@ -114,8 +131,10 @@ def make_preflight(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError("BLOCKED: selected isolated interpreter cannot satisfy the Mininet import contract")
     config = load_controller_config()
     expected = _expected(args, config)
-    validate_p4info_contract(project_path(args.p4info, require_regular=True))
-    P4InfoResolver.from_file(project_path(args.p4info, require_regular=True))
+    protected = bool(getattr(args, "protect_failback", False))
+    if not protected:
+        validate_p4info_contract(project_path(args.p4info, require_regular=True))
+    P4InfoResolver.from_file(project_path(args.p4info, require_regular=True), recovery_pins=protected)
     safety = audit(config.lab, project_path(args.pipeline_json, require_regular=True), privileged=True)
     if safety["status"] != "PASS":
         raise RuntimeError(f"BLOCKED: G2 safety audit is {safety['status']}")
@@ -191,7 +210,7 @@ def _bucket_diff(before: Any, after: Any) -> dict[str, Any]:
     }
 
 
-def _run_flow_sample(network: Any, config: ControllerConfig, *, phase: str, flows_per_client: int) -> dict[str, Any]:
+def _run_flow_sample(network: Any, config: ControllerConfig, *, phase: str, flows_per_client: int, port_base: int = 31000) -> dict[str, Any]:
     if not 1 <= flows_per_client <= MAX_FLOWS // 3:
         raise ValueError(f"flows per client must be between 1 and {MAX_FLOWS // 3}")
     events: list[dict[str, Any]] = []
@@ -199,7 +218,7 @@ def _run_flow_sample(network: Any, config: ControllerConfig, *, phase: str, flow
         client = network.get(client_name)
         source_ip = config.lab.by_name[client_name].ip
         for ordinal in range(flows_per_client):
-            source_port = 31000 + client_index * 100 + ordinal
+            source_port = port_base + client_index * 100 + ordinal
             started_utc, started_monotonic = utc_now(), time.monotonic()
             output = client.cmd(
                 f"curl -sS -D - --local-port {source_port} --connect-timeout 2 --max-time 5 http://{config.lab.vip_ip}/ 2>&1 || true"
@@ -292,8 +311,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError("BLOCKED: G2 runtime requires root and CAP_NET_ADMIN")
     receipt = consume_preflight(args.preflight, args)
     config = load_controller_config()
-    identity = load_pipeline_identity(args.p4info, args.pipeline_json, args.manifest, config.lab.device_id)
-    resolver = P4InfoResolver.from_file(project_path(args.p4info, require_regular=True))
+    protected = bool(getattr(args, "protect_failback", False))
+    identity = load_pipeline_identity(args.p4info, args.pipeline_json, args.manifest, config.lab.device_id, recovery_pins=protected)
+    resolver = P4InfoResolver.from_file(project_path(args.p4info, require_regular=True), recovery_pins=protected)
     baseline = build_desired_state(config)
     artifact_dir = _receipt_path(args.artifact_dir / receipt["run_id"])
     artifact_dir.mkdir(parents=True, exist_ok=False)
@@ -304,6 +324,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     captures: list[tuple[Any, Path, Path]] = []
     capture_pids: list[int] = []
     service_pids: list[str] = []
+    held: list[Any] = []
+    held_records: list[dict[str, Any]] = []
+    expected_pins = ()
     cleanup_errors: list[str] = []
     interfaces = [name for _, name in expected_interface_pairs(config.lab)]
     try:
@@ -317,7 +340,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         start = ROOT / "topology/scripts/start_backend.sh"
         for backend in config.backends:
             host = network.get(backend.name)
-            host.cmd(f"BACKEND_ID={backend.name} sh {start} data")
+            host.cmd(f"CASE2_KEEPALIVE={int(protected)} BACKEND_ID={backend.name} sh {start} data")
             host.cmd(f"BACKEND_ID={backend.name} sh {start} health")
             wait_for_http(host, "http://127.0.0.1/health", 200)
             service_pids.extend((read_service_pid(host, backend.name, "data"), read_service_pid(host, backend.name, "health")))
@@ -333,6 +356,37 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         result["initial_bucket_snapshot"] = initial_snapshot
         if initial_snapshot["allocation_by_dip"] != {"10.0.0.11": 64, "10.0.0.12": 64, "10.0.0.13": 64}:
             raise AcceptanceFailure("initial allocation is not the verified 64/64/64 state")
+
+        if getattr(args, "exercise_rps_ladder", False):
+            # Only reached after fresh, matching, privileged receipt + exact baseline.
+            import importlib.util
+            path = TOOLS / "testcases-v2" / "tc01_rps_ladder.py"
+            if sha256_file(path) != receipt["rps_worker_sha256"]:
+                raise AcceptanceFailure("TC01 worker changed after receipt validation")
+            spec = importlib.util.spec_from_file_location("tc01_rps_ladder", path)
+            if spec is None or spec.loader is None:
+                raise AcceptanceFailure("TC01 worker import unavailable")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            result["phase"] = "TC01-rps-ladder"
+            result["cases"]["TC01"] = module.run_ladder(network)
+            after = _snapshot(transport.read_managed_state(), config)
+            if after != initial_snapshot:
+                raise AcceptanceFailure("TC01 changed the confirmed baseline table state")
+            result["post_traffic_readback_entries"] = after["entries"]
+            result["status"] = result["cases"]["TC01"]["status"]
+            return result
+
+        if getattr(args, "exercise_tc03", False):
+            if any(sha256_file(TOOLS / "acceptance_v2" / name) != digest
+                   for name, digest in receipt["tc03_sha256"].items()):
+                raise AcceptanceFailure("TC03 worker changed after receipt validation")
+            from tools.acceptance_v2.tc03_runtime import run_tc03
+            result["phase"] = "TC03-all-down"
+            result["cases"]["TC03"] = run_tc03(network, config, current, reconciler, artifact_dir, captures, capture_pids)
+            result["post_traffic_readback_entries"] = len(transport.read_managed_state().entries)
+            result["status"] = result["cases"]["TC03"]["status"]
+            return result
 
         for interface in [f"{config.lab.switch_name}-eth1", f"{config.lab.switch_name}-eth5", f"{config.lab.switch_name}-eth6", f"{config.lab.switch_name}-eth7"]:
             capture = _start_capture(interface, artifact_dir / "g2-01")
@@ -377,7 +431,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             capture = _start_capture(interface, artifact_dir / "g2-02")
             captures.append(capture)
             capture_pids.append(capture[0].pid)
-        failover_sample = _run_flow_sample(network, config, phase="G2-02", flows_per_client=args.flows_per_client)
+        failover_sample = _run_flow_sample(network, config, phase="G2-02", flows_per_client=args.flows_per_client, port_base=32000 if protected else 31000)
         _drain_captures()
         failover_records = [_stop_capture(*capture) for capture in captures]
         captures.clear()
@@ -390,11 +444,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         t4 = {"at": utc_now(), "monotonic": time.monotonic(), "output": _start_data(network.get("s2"), "s2")}
         wait_for_http(network.get("s2"), "http://127.0.0.1/health", 200)
         recovery_before = failover_state
+        if protected:
+            recovery_before, expected_pins, held_records = stage_flows(
+                network, config, current, failover_state, reconciler, held)
         t5 = _wait_for_health(network, config, machine, s2, True, health_events)
         recovery_health_only = transport.read_managed_state()
         if not Reconciler._matches(recovery_before, recovery_health_only):
             raise AcceptanceFailure("health recovery changed table state before explicit reintegration")
-        reintegrated_desired = reintegrate_recovered_backend(config, current, recovery_health_only, "s2")
+        if protected:
+            start_crossing(held, held_records)
+            reintegrated_desired = safe_failback_state(
+                config, current, recovery_health_only, "s2", expected_pins, recovered_health_confirmed=True)
+        else:
+            reintegrated_desired = reintegrate_recovered_backend(config, current, recovery_health_only, "s2")
         reintegration = reconciler.reconcile(reintegrated_desired)
         if reintegration.status.value != "confirmed":
             raise AcceptanceFailure(f"controlled reintegration not confirmed: {reintegration.reason}")
@@ -403,10 +465,25 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if set(reintegration_diff["changed"]) != expected_changed or bucket_assignments(reintegrated) != initial_assignments:
             raise AcceptanceFailure("controlled reintegration did not restore exactly s2 historical buckets")
         t6 = {"at": utc_now(), "monotonic": time.monotonic(), "readback_entries": len(reintegrated.entries)}
-        recovery_sample = _run_flow_sample(network, config, phase="G2-03", flows_per_client=args.flows_per_client)
+        if protected:
+            finish_crossing(held, held_records)
+        recovery_sample = _run_flow_sample(network, config, phase="G2-03", flows_per_client=args.flows_per_client, port_base=33000 if protected else 31000)
         _assert_flow_sample(recovery_sample, {"s1", "s2", "s3"}, {"s2"})
         result["cases"]["G2-03"] = {"status": "PASS", "timestamps": {"t4_restart": t4, "t5_up": t5, "t6_reintegration_confirmed": t6}, "health_events": health_events, "health_only_snapshot": _snapshot(recovery_health_only, config), "reintegration_diff": reintegration_diff, "bucket_snapshot": _snapshot(reintegrated, config), "flows": recovery_sample}
         current = reintegrated
+        if protected:
+            close_flows(held)
+            empty_pin_state = release_closed_pins(current, expected_pins, held_sockets_confirmed_closed=True)
+            clean_pins = reconciler.reconcile(empty_pin_state)
+            if clean_pins.status.value != "confirmed":
+                raise AcceptanceFailure("pin removal after held client close was not confirmed")
+            current = clean_pins.actual
+            result["cases"]["G2-03"]["protection"] = {
+                "status": "PASS", "connections_held": len(held_records), "requests_ok": 3 * len(held_records),
+                "request_failures": 0, "socket_reconnects": 0, "client_tcp_retransmissions": 0,
+                "registered_flows": held_records,
+                "scope": "managed exact tuples; not a generic crash or zero-packet-loss proof",
+            }
 
         if args.exercise_all_down:
             if not _all_down_capable(config, current):
@@ -421,6 +498,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         result["error"] = {"type": type(error).__name__, "message": str(error)}
         result["status"] = "BLOCKED" if isinstance(error, RuntimeError) and str(error).startswith("BLOCKED:") else "FAIL"
     finally:
+        cleanup_flows(held, cleanup_errors)
         for capture in captures:
             try:
                 _stop_capture(*capture)
@@ -463,7 +541,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight-only", action="store_true")
     parser.add_argument("--operator-approved-runtime", action="store_true")
-    parser.add_argument("--exercise-all-down", action="store_true")
+    cases = parser.add_mutually_exclusive_group()
+    cases.add_argument("--exercise-all-down", action="store_true")
+    cases.add_argument("--exercise-rps-ladder", action="store_true", help="TC01 only; same flag required on fresh preflight")
+    cases.add_argument("--exercise-tc03", action="store_true", help="TC03 only; same flag required on fresh preflight")
+    parser.add_argument("--protect-failback", action="store_true",
+                        help="requires isolated five-table Case 2 pipeline and fresh matching preflight")
     parser.add_argument("--preflight", type=Path, default=ROOT / "artifacts/g2-preflight.json")
     parser.add_argument("--artifact-dir", type=Path, default=ROOT / "artifacts/g2-runtime")
     parser.add_argument("--p4info", type=Path, default=ROOT / "build/load_balancer.p4info.txt")
@@ -473,6 +556,15 @@ def main() -> int:
     parser.add_argument("--election-id", type=int, default=1)
     parser.add_argument("--flows-per-client", type=int, default=DEFAULT_FLOWS_PER_CLIENT)
     args = parser.parse_args()
+    if args.protect_failback and (args.exercise_rps_ladder or args.exercise_tc03):
+        parser.error("--protect-failback cannot be combined with --exercise-rps-ladder or --exercise-tc03")
+    # Each acceptance case has a separate receipt and output directory by default.
+    if args.exercise_rps_ladder or args.exercise_tc03:
+        tag = "tc01" if args.exercise_rps_ladder else "tc03"
+        if args.preflight == ROOT / "artifacts/g2-preflight.json":
+            args.preflight = ROOT / "artifacts" / f"{tag}-preflight.json"
+        if args.artifact_dir == ROOT / "artifacts/g2-runtime":
+            args.artifact_dir = ROOT / "artifacts" / f"{tag}-runtime"
     try:
         if args.preflight_only:
             receipt = make_preflight(args)

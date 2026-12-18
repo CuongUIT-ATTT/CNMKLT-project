@@ -52,7 +52,8 @@ class Reconciler:
             "MyIngress.backend_ips": 0,
             "MyIngress.ipv4_forward_tbl": 1,
             "MyIngress.reverse_nat": 2,
-            "MyIngress.bucket_to_server": 3,
+            "MyIngress.flow_pin": 3,
+            "MyIngress.bucket_to_server": 4,
         }
         return sorted(
             entries,

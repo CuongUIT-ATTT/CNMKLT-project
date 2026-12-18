@@ -61,6 +61,15 @@ _REQUIRED: dict[str, dict[str, Any]] = {
 }
 
 
+_RECOVERY_PIN_TABLE = "MyIngress.flow_pin"
+_RECOVERY_PIN_CONTRACT = {
+    "fields": {"hdr.ipv4.srcAddr": (32, "EXACT"), "hdr.ipv4.dstAddr": (32, "EXACT"),
+               "hdr.ipv4.protocol": (8, "EXACT"), "hdr.tcp.srcPort": (16, "EXACT"),
+               "hdr.tcp.dstPort": (16, "EXACT")},
+    "actions": {"MyIngress.record_flow_pin": {"dip": 32, "dmac": 48, "port": 9}, "NoAction": {}},
+}
+
+
 def _enum_name(field: Any) -> str:
     try:
         from p4.config.v1 import p4info_pb2
@@ -74,13 +83,14 @@ class P4InfoResolver:
         self._tables = tables
 
     @classmethod
-    def from_message(cls, p4info: Any) -> "P4InfoResolver":
+    def from_message(cls, p4info: Any, *, recovery_pins: bool = False) -> "P4InfoResolver":
         actions = {action.preamble.id: action for action in p4info.actions}
         table_by_name = {table.preamble.name: table for table in p4info.tables}
-        if set(table_by_name) != set(_REQUIRED):
+        contracts = {**_REQUIRED, _RECOVERY_PIN_TABLE: _RECOVERY_PIN_CONTRACT} if recovery_pins else _REQUIRED
+        if set(table_by_name) != set(contracts):
             raise ValueError(f"P4Info must contain exactly managed tables: {sorted(table_by_name)}")
         bindings: dict[str, TableBinding] = {}
-        for table_name, required in _REQUIRED.items():
+        for table_name, required in contracts.items():
             table = table_by_name[table_name]
             fields = {
                 field.name: FieldBinding(field.id, field.bitwidth, _enum_name(field))
@@ -108,7 +118,7 @@ class P4InfoResolver:
         return cls(bindings)
 
     @classmethod
-    def from_file(cls, path: Path) -> "P4InfoResolver":
+    def from_file(cls, path: Path, *, recovery_pins: bool = False) -> "P4InfoResolver":
         try:
             from google.protobuf import text_format
             from p4.config.v1 import p4info_pb2
@@ -116,7 +126,10 @@ class P4InfoResolver:
             raise RuntimeError("BLOCKED: P4Runtime protobuf bindings are required to parse P4Info") from error
         document = p4info_pb2.P4Info()
         text_format.Parse(path.read_text(encoding="utf-8"), document)
-        return cls.from_message(document)
+        return cls.from_message(document, recovery_pins=recovery_pins)
+
+    def table_names(self) -> tuple[str, ...]:
+        return tuple(self._tables)
 
     def table(self, name: str) -> TableBinding:
         try:

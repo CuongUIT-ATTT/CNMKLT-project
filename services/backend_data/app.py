@@ -26,7 +26,9 @@ class BackendHandler(BaseHTTPRequestHandler):
 
 
 def create_server(host: str, port: int, backend_identity: str) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, port), BackendHandler)
+    class Handler(BackendHandler):
+        protocol_version = "HTTP/1.1" if os.environ.get("CASE2_KEEPALIVE") == "1" else "HTTP/1.0"
+    server = ThreadingHTTPServer((host, port), Handler)
     server.backend_identity = backend_identity  # type: ignore[attr-defined]
     return server
 

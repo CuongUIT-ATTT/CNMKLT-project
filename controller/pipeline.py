@@ -16,7 +16,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def load_pipeline_identity(p4info_path: Path, json_path: Path, manifest_path: Path, device_id: int) -> PipelineIdentity:
+def load_pipeline_identity(p4info_path: Path, json_path: Path, manifest_path: Path, device_id: int, *, recovery_pins: bool = False) -> PipelineIdentity:
     """Reject stale or substituted compiler artifacts before any live operation."""
     for path in (p4info_path, json_path, manifest_path):
         if not path.is_file():
@@ -29,6 +29,9 @@ def load_pipeline_identity(p4info_path: Path, json_path: Path, manifest_path: Pa
     if manifest.get("bmv2_json_sha256") != json_sha256:
         raise ValueError("BMv2 JSON SHA-256 does not match pipeline manifest")
     tables = manifest.get("contract", {}).get("expected_tables")
-    if tables != ["bucket_to_server", "reverse_nat", "backend_ips", "ipv4_forward_tbl"]:
-        raise ValueError("pipeline manifest does not preserve the four-table contract")
+    expected = ["bucket_to_server", "reverse_nat", "backend_ips", "ipv4_forward_tbl"]
+    if recovery_pins:
+        expected.append("flow_pin")
+    if tables != expected:
+        raise ValueError("pipeline manifest does not match the selected base or recovery-pin contract")
     return PipelineIdentity(device_id, p4info_sha256, json_sha256)
