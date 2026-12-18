@@ -1,10 +1,8 @@
-# Remaining evidence limitations
+# Giới hạn hiện tại và hạng mục ngoài phạm vi (cập nhật 18/12/2026)
 
-- A PDF was **not rendered**: no LibreOffice-compatible renderer is installed in this environment, and packages were not installed. The final DOCX was structurally validated, but page-break, clipping, and print-layout inspection remain pending in a local office renderer.
-- Historical Ubuntu release, kernel, CPU, RAM, disk, BMv2/p4c/PI/Mininet/tcpdump versions are **NOT RECORDED**.
-- Historic source Git revision is **NOT RECORDED**; current checkout history is not used as a substitute.
-- G2-04 remains **DEFERRED**; no all-backends-down conclusion is made.
-- G3 remains **NOT PERFORMED**; no throughput, latency percentile, loss, jitter, resource-use, scalability or fairness benchmark is available.
-- G1b packet evidence is one captured transaction and a bounded direct-DIP probe; it is not a general security or generic checksum claim.
-- G2 supports fresh-flow behavior after confirmed map changes only; it does not demonstrate established TCP-session continuity/migration.
-- The report cites official technical documentation, not a broad academic literature review.
+Các hạn chế của đợt nộp sớm trước đây (thiếu thông số môi trường/phiên bản, thiếu kiểm thử `TC03` toàn cụm down, thiếu benchmark tải `TC01`/`TC01b`, thiếu bảo vệ khôi phục `TC02` và thiếu mở rộng ngang `TC04`) **đều đã được hoàn thành và có bằng chứng trong `final-report-evidence/v2/`**. Các giới hạn thực tế còn lại của hệ thống hiện hành bao gồm:
+
+- **Trần CPU của switch phần mềm BMv2 userspace:** Ngay cả khi sử dụng harness C `epoll` và bản dựng `bmv2-opt` tắt logging macros (`TC01b`), trên CPU 2 lõi (`i5-6200U`) hệ thống đạt `PASS` đến `2.000 RPS` (đỉnh `2.942,67 RPS`) và bão hòa ở `147,4`–`157,7%` CPU từ `3.000` đến `10.000 RPS` với chế độ `Connection: close`. Để đạt `4.000`–`10.000+ RPS` cần chuyển dataplane sang `eBPF/XDP`, `P4-DPDK` hoặc P4 ASIC.
+- **Phạm vi bảo vệ kết nối (`flow_pin` ở `TC02` và `drained cutover` ở `TC04`):** Bảng `flow_pin` bảo vệ tập kết nối TCP mẫu đã đăng ký tường minh trong cửa sổ phục hồi và kiểm chứng `0` truyền lại theo `TCP_INFO` phía client; chưa thay thế bộ theo dõi trạng thái kết nối tự động (stateful conntrack) cho mọi lưu lượng tùy ý.
+- **Giả định phòng thí nghiệm:** Topology sử dụng ARP tĩnh, phân tải đồng đều không trọng số và chưa thực hiện đối chuẩn song song với `IPVS` hoặc `HAProxy`.
+- **Ảnh chụp màn hình & xuất PDF bản nộp:** Báo cáo A4 DOCX mới đã được kiểm định tự động cấu trúc/bảng biểu (`MAX_TABLE_WIDTH = 16.50 cm`), còn 4 khung chờ dán ảnh chụp màn hình gốc (`Hình 2.2`–`Hình 2.5`) và xuất PDF kiểm tra dàn trang trên trình đọc văn phòng cục bộ trước khi in nộp.

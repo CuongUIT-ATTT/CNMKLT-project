@@ -1,16 +1,30 @@
-# MVP P4Runtime contract
+# P4Runtime Control-Plane Contract
 
-The control plane must provision only these P4 tables, using IDs and field metadata resolved from compiler-produced P4Info:
+Bộ điều khiển `P4Runtime` chỉ quản lý các bảng đã định nghĩa trong lược đồ `P4Info` sinh ra bởi `p4c-bm2-ss` và tự động phân giải mọi ID bảng/hành động/trường khớp từ `P4Info` (không hard-code ID số).
 
-1. `MyIngress.bucket_to_server`: exact 32-bit bucket; `set_server(dip, dmac, port)`.
-2. `MyIngress.reverse_nat`: exact ingress port, source DIP and TCP source port; `restore_vip(vip_mac)`.
-3. `MyIngress.backend_ips`: exact destination DIP; `mark_backend_ip()`.
-4. `MyIngress.ipv4_forward_tbl`: LPM destination IPv4; `forward_ipv4(dmac, port)`.
+## 1. Hợp đồng tiêu chuẩn 4 bảng (`p4src/load_balancer.p4`)
 
-`backend_sources`, `via_vip`, and any additional MVP provisioning table are forbidden. `bucket_to_server` must cover all integer bucket IDs `0..191`; no bitmask replacement for the P4 CRC16 bounded hash is allowed. The controller resolves all table/action/field IDs and widths from compiler-produced P4Info, not YAML or hard-coded numeric values.
+Dùng cho vận hành nền và các kịch bản `TC01`, `TC01b`, `TC03`, `TC04` (`recovery_pins=False`):
 
-The initial profile has 205 entries: 192 round-robin `set_server` buckets over the declared `s1`, `s2`, `s3` order; 3 reverse-NAT entries; 3 backend-DIP entries; and seven host `/32` routes. When all backends are DOWN, all 192 exact bucket entries remain present but use the existing `drop_default` action. Backend recovery never auto-rebalances buckets.
+1. `MyIngress.backend_ips`: khớp `EXACT` trên `hdr.ipv4.dstAddr` (32-bit); hành động `mark_backend_ip()`.
+2. `MyIngress.ipv4_forward_tbl`: khớp `LPM` trên `hdr.ipv4.dstAddr` (32-bit); hành động `forward_ipv4(dmac, port)`, `drop_default()`.
+3. `MyIngress.reverse_nat`: khớp `EXACT` trên `(std.ingress_port, hdr.ipv4.srcAddr, hdr.tcp.srcPort)`; hành động `restore_vip(vip_mac)`.
+4. `MyIngress.bucket_to_server`: khớp `EXACT` trên `meta.bucket` (`0..191`); hành động `set_server(dip, dmac, port)`, `drop_default()`.
 
-Before an entry write, a primary controller must establish nonzero-election master arbitration and install the compiler-bound pipeline with `SetForwardingPipelineConfig`; identity must be read back before provisioning. P4Runtime write success does not substitute for table read-back. The controller records PREPARED/APPLIED/CONFIRMED journal states, handles a Write response as success/failure/unknown, and uses Read-back to establish confirmed state. A mastership/pipeline gate error, partial write, unknown write result, unexpected state, or read-back mismatch is DEGRADED and must not be reported as successful provisioning.
+- Cấu hình 3 backend gồm **205 mục**: `192` bucket (`64/64/64` theo thứ tự `s1`, `s2`, `s3`), `3` mục `reverse_nat`, `3` mục `backend_ips`, `7` tuyến `/32` trong `ipv4_forward_tbl`.
+- Cấu hình mở rộng 4 backend (`TC04`) gồm **208 mục**: bổ sung `1` mục `backend_ips`, `1` tuyến `/32` và `1` mục `reverse_nat` cho `s4` trước khi chuyển `48` bucket thành `48/48/48/48`.
+- Khi toàn bộ backend đều `DOWN` (`TC03`), toàn bộ `192/192` mục `bucket_to_server` được giữ lại với hành động tường minh `MyIngress.drop_default`.
 
-The `reverse_nat` match is controlled-topology source eligibility, not per-flow connection tracking. It cannot prevent affected TCP-flow disruption during a failure remap; do not claim general-purpose stateful NAT semantics.
+## 2. Hợp đồng mở rộng 5 bảng có bảo vệ khôi phục (`p4src/load_balancer_case2.p4`)
+
+Dùng cho kịch bản `TC02` (`recovery_pins=True` trong `P4InfoResolver` và `load_pipeline_identity`):
+
+5. `MyIngress.flow_pin`: khớp `EXACT` trên đầy đủ 5-tuple TCP `(hdr.ipv4.srcAddr, hdr.ipv4.dstAddr, hdr.ipv4.protocol, hdr.tcp.srcPort, hdr.tcp.dstPort)`; hành động `record_flow_pin(dip, dmac, port)` (kích thước tối đa `4096`).
+
+- `flow_pin` chạy ngay trước `bucket_to_server`: nếu `bucket_to_server` khớp `set_server`, đích đã ghim được ưu tiên; nếu `bucket_to_server` khớp `drop_default`, hành động thả gói vẫn thắng để bảo toàn chính sách `fail-closed`.
+
+## 3. Quy tắc đồng bộ trạng thái và giới hạn
+
+- Mọi thao tác ghi phải thiết lập quyền chủ (`Mastership Arbitration`, `election_id > 0`), nạp pipeline qua `SetForwardingPipelineConfig` và kiểm tra khớp `SHA-256` trước khi ghi bảng.
+- `Reconciler` sắp xếp thứ tự ghi an toàn: `backend_ips → ipv4_forward_tbl → reverse_nat → flow_pin → bucket_to_server` khi thêm/sửa và đảo ngược khi xóa, sau đó thực hiện `Exact Readback` để xác nhận trạng thái `CONFIRMED`. Bất kỳ lỗi mastership, ghi thiếu hoặc sai khác readback nào đều đánh dấu `DEGRADED`.
+- `reverse_nat` kiểm tra điều kiện nguồn trong topology có kiểm soát, không phải stateful NAT/conntrack tổng quát. `flow_pin` chỉ bảo vệ tập 5-tuple được đăng ký tường minh trong cửa sổ khôi phục.

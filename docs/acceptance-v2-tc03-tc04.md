@@ -1,72 +1,45 @@
-# TC03 - all three data backends down; TC04 - add a fourth backend
+# TC03 (All Backends Down — Fail-Closed) & TC04 (Scale-Out to 4th Backend `s4`)
 
-These are separate, bounded acceptance cases. The offline plan verifies table
-structure and sequencing against fake P4Runtime readback; it never starts or
-configures a lab, sends packets, launches Mininet, or performs privileged work.
-Neither case currently has runtime evidence from this v2 plan.
+**Current status (2026-12-18):** Both `TC03` and `TC04` are integrated on branch `main` of `/home/cuong/CNMKLT-project`, covered by offline unit tests, and verified by completed privileged Mininet/BMv2 runs with archived evidence in `final-report-evidence/v2/`.
 
-## Safe offline verification
+## Offline Verification (No Root / No Mininet)
 
-From the project root on Ubuntu with the project venv and an existing compiler artifact:
+```bash
+cd /home/cuong/CNMKLT-project
+.venv/bin/pytest -v tests/unit/test_acceptance_v2_cases34.py \
+                    tests/unit/test_tc03_runtime_worker.py \
+                    tests/unit/test_tc04_standalone.py
+```
 
-    .venv/bin/python -I -m unittest discover -s tests -t . -p test_acceptance_v2_cases34.py -v
-    /opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python -I tools/acceptance_v2/cases34.py
+Offline dry-runs verify table planning, update ordering, and observation-gate assertions only; runtime status is established exclusively by live Mininet/BMv2 execution.
 
-The offline JSON deliberately reports runtime_status=NOT_RUN. Do not equate dry-run
-with a switch, throughput or traffic PASS. Do not count Case 3 expected denials
-as successful requests.
+## TC03 — All Three Data Backends Down (`fail-closed`)
 
-## TC03 - all s1/s2/s3 down
+- **Runner:** `tools/run_g2_runtime_acceptance.py --exercise-tc03` (worker: `tools/acceptance_v2/tc03_runtime.py`).
+- **Pipeline:** Standard 4-table `build/load_balancer.json` (`SHA-256: 559cf063...`).
+- **Procedure & Gate:**
+  1. Start from confirmed healthy 3-backend `64/64/64` baseline (`205` entries).
+  2. Stop only the lab-owned `backend_data` processes on `s1`, `s2`, `s3`; observe 3 consecutive `HTTP 503` health failures per backend.
+  3. Write explicit `MyIngress.drop_default` on all `192/192` buckets and confirm via P4Runtime readback without mutating other tables.
+  4. Capture simultaneously on `lb-eth1` (ingress) and `lb-eth5/6/7` (backend egress) while sending 3 bounded VIP probes (`source_port` `32200`, `32201`, `32202`).
+- **Verified Runtime Result (`final-report-evidence/v2/tc03-05f945ce-result.json`):** **`PASS`**
+  - Readback: `192/192` explicit `drop_default` actions.
+  - PCAP ingress (`lb-eth1`): `3` matching packets (`32200: 1`, `32201: 1`, `32202: 1`).
+  - PCAP egress (`lb-eth5/6/7`): `s1 = 0`, `s2 = 0`, `s3 = 0` (`24-byte` empty PCAP headers).
+  - Client VIP probes: `0` HTTP 200 responses, `3/3` expected timeouts (`curl exit 28`); cleanup clean.
 
-1. Use a fresh owner-approved isolated lab and a confirmed healthy 192-bucket map.
-   Record initial per-backend HTTP health, VIP success, and separate capture points
-   at the client's switch ingress and every backend switch egress.
-2. Stop only the three project-owned data services (not their independent health
-   services, demo HTTP, or host system networking). Confirm consecutive failures
-   for each backend according to the actual health policy.
-3. Write the explicit drop action on every bucket; require all 192 observed in
-   P4Runtime readback and no changes on any other table.
-4. Send a small, bounded batch of fresh VIP probes from the lab. Count matching
-   ingress packets, matching egress packets by backend, successful application
-   responses and unexpected application responses. Capture after the readback
-   and correlate the VIP probes by 5-tuple. PASS requires observed ingress,
-   zero matching backend egress, and zero VIP application responses. A timeout
-   alone is not proof: the packet might be missing even before the switch.
-5. Record cleanup and restore the standalone lab's baseline. This policy is
-   silent fail-closed; it does not synthesize HTTP 503 for client VIP requests.
+## TC04 — Horizontal Scale-Out to 4th Backend (`s4` on Port 8)
 
-Do not use the previous runtime flag as proof: legacy G2 still marks its optional
-all-down phase DEFERRED, even with --exercise-all-down. The separate bounded
-worker tools/acceptance_v2/tc03_runtime.py is available to a new receipt-bound
-TC03 mode; it has not been run against a privileged lab as of this note.
-
-## TC04 - scale out to s4 with exactly 48 changed mappings
-
-1. Build a separate 8-port topology profile from expanded_config(); keep the
-   canonical 7-port YAML and historical tests intact. A fresh isolated lab can
-   wire port 8 in advance as an unadvertised spare. s4 = 10.0.0.14, MAC
-   02:00:00:00:00:14, backend data TCP 8080 and health HTTP 80. Existing host
-   neighbours include s4; s4 has only its lab switch link. The baseline switch
-   still carries only s1/s2/s3 buckets until activation. The ordinary config
-   loader deliberately rejects port 8 and should not be loosened for old cases.
-   The existing start_backend.sh and stop_backend.sh also whitelist s1/s2/s3;
-   a runtime variant must stage verified s4 lifecycle and cleanup separately.
-2. Confirm link, static neighbour and s4 data-service readiness. Stage its
-   backend-IP guard, route and reverse NAT entries, then read back exactly
-   those entries while retaining the old 64/64/64 map (208 entries total).
-   Confirm the probe can see three consecutive HTTP 200 from s4 and that
-   backend-local data is responding. No bucket should select s4 at this stage.
-3. Protect affected established flows by a verified pinning or bounded drain
-   gate, then change only 16 old buckets from each of s1/s2/s3 to s4. Existing
-   compiled P4Info capacities are checked offline; the VIP and hash modulus
-   stay the same. Read back 48/48/48/48 and confirm 144 unchanged.
-4. Fresh VIP flow sampling must reach all four backends. Capture the s4 data
-   path to verify forward DNAT to 10.0.0.14:8080 and the reverse restore to the
-   VIP. Clear stopped/shared resources only via existing owner-approved lab
-   cleanup. No guarantee is made for switching existing connections across
-   servers, or that equal buckets produce exactly equal measured traffic.
-
-The offline evidence-gate functions consume collected observations. TC04 does
-not have an integrated privileged runtime and remains NOT_RUN. Both runtime
-modes need a fresh dedicated isolated lab and operator authorization per the
-existing runbook.
+- **Runner:** `tools/run_tc04_runtime_acceptance.py` (worker: `tools/acceptance_v2/tc04_runtime.py`, planner: `tools/acceptance_v2/cases34.py`).
+- **Pipeline:** Unmodified 4-table `build/load_balancer.json` (`SHA-256: 559cf063...`) on an isolated 8-port topology (`s4 = 10.0.0.14`, MAC `02:00:00:00:00:14`, port `8` / `lb-eth8`).
+- **Procedure & Gate:**
+  1. Confirm 3-backend `64/64/64` baseline traffic (`18` baseline flows to `s1/s2/s3` only).
+  2. Stage `s4` prerequisite entries (`backend_ips`, `ipv4_forward_tbl`, `reverse_nat` → `208` total entries while buckets remain `64/64/64`).
+  3. Confirm `s4` health (`3/3` HTTP 200 from `probe`), local data service `s4:8080`, and `0` open pre-cutover sockets (`drained cutover`).
+  4. Reassign exactly `48` buckets (`16` each from `s1`, `s2`, `s3`) while leaving `144` buckets untouched → final `48/48/48/48` (`208` entries).
+  5. Sample `48` fresh VIP flows across all four backends and prove bidirectional DNAT/Reverse SNAT on the same 5-tuple via `lb-eth1` and `lb-eth8` PCAPs.
+- **Verified Runtime Result (`final-report-evidence/v2/tc04-9693ed06-result.json`):** **`PASS`**
+  - Prerequisites readback: `208` entries; `s4` health `[200, 200, 200]`; drained sockets `0`.
+  - Bucket cutover: `48` changed (`16` each from `s1`/`s2`/`s3`), `144` unchanged; final `48/48/48/48`.
+  - Fresh VIP flows: `48/48` HTTP 200 (`s1=18`, `s2=6`, `s3=12`, `s4=12`).
+  - Same-flow NAT proof (`c1:33203`): `4/4` verified across `lb-eth1` and `lb-eth8`; cleanup clean.
