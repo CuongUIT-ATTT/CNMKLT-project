@@ -246,7 +246,7 @@ sha256sum -c manifest.sha256
 | Đường dẫn JSON | Giá trị hợp lệ | Ý nghĩa kiểm chứng |
 | :--- | :--- | :--- |
 | `status` | `PASS` (hoặc `NOT_ALL_STAGES_PASS` ở `TC01` / `PARTIAL_PASS_SATURATION_PROVEN` ở `TC01b`) | Kết luận tổng của runner |
-| `pipeline.bmv2_json_sha256` | `559cf063...` (`TC01`, `TC01b`, `TC03`, `TC04`) hoặc `d41ba529...` (`TC02`) | Xác nhận chạy đúng pipeline P4 đã biên dịch |
+| `pipeline.bmv2_json_sha256` | `559cf063...` (`TC01`, `TC01b`, `TC03`, `TC04`) hoặc `972241cb...` (bản chạy `TC02` `a0ec2d6c` trước khi đổi tên tệp nguồn) / `d41ba529...` (biên dịch mới từ `p4src/load_balancer_case2.p4` trên `main`, cùng `p4info_sha256: 324547e9...`) | Xác nhận chạy đúng pipeline P4 đã biên dịch |
 | `switch.command[0]` | `.../p4-2025-jun-01/.../simple_switch_grpc` hoặc `.../bmv2-opt/bin/simple_switch_grpc` (`TC01b`) | Xác nhận đúng binary BMv2 đã chạy |
 | `initial_bucket_snapshot` | `entries: 205`, `allocation_by_dip: {10.0.0.11: 64, 10.0.0.12: 64, 10.0.0.13: 64}` | Bảng nền cân bằng tuyệt đối `64/64/64` |
 | `protected_ovs_comparison.status` | `"PASS"` (`before_digest == after_digest`) | Không làm thay đổi cấu hình mạng ngoài lab |
@@ -279,7 +279,7 @@ python3 -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
 for s in d["cases"]["TC01"]["stages"]:
-    print(f"target={s[\"target_rps\"]:5d} | att={s[\"attempted_rps\"]:7.2f} | sent={s[\"http_sent_rps\"]:7.2f} | ok={s[\"successful_per_stage_second\"]:7.2f} | p95={s[\"p95_ms\"]:7.2f} | p99={s[\"p99_ms\"]:7.2f} | dev={s[\"max_share_deviation_pp\"]:4.2f}pp | fails={s[\"failure_counts\"]} | {s[\"status\"]}")
+    print(f"""target={s["target_rps"]:5d} | att={s["attempted_rps"]:7.2f} | sent={s["http_sent_rps"]:7.2f} | ok={s["successful_per_stage_second"]:7.2f} | p95={s["p95_ms"]:7.2f} | p99={s["p99_ms"]:7.2f} | dev={s["max_share_deviation_pp"]:4.2f}pp | fails={s["failure_counts"]} | {s["status"]}""")
 ' /home/cuong/CNMKLT-project/final-report-evidence/v2/tc01-4d526ef9-result.json
 ```
 
@@ -297,7 +297,7 @@ for s in c["stages"]:
     t = s["telemetry"]
     ld = t["backend_netstat_delta"]["ListenDrops"]
     sr = t["client_netstat_delta"]["TCPSynRetrans"]
-    print(f"target={s[\"target_rps\"]:5d} | att={s[\"attempted_rps\"]:7.2f} | ok={s[\"successful_per_stage_second\"]:7.2f} | p50={s[\"p50_ms\"]:6.2f} p99={s[\"p99_ms\"]:7.2f} | dev={s[\"max_share_deviation_pp\"]:4.2f}pp | bmv2={t[\"bmv2_cpu_pct\"]:5.1f}% be={t[\"backends_cpu_pct\"]:4.1f}% | LD={ld} SYNret={sr:4d} | {s[\"status\"]}")
+    print(f"""target={s["target_rps"]:5d} | att={s["attempted_rps"]:7.2f} | ok={s["successful_per_stage_second"]:7.2f} | p50={s["p50_ms"]:6.2f} p99={s["p99_ms"]:7.2f} | dev={s["max_share_deviation_pp"]:4.2f}pp | bmv2={t["bmv2_cpu_pct"]:5.1f}% be={t["backends_cpu_pct"]:4.1f}% | LD={ld} SYNret={sr:4d} | {s["status"]}""")
 ' /home/cuong/CNMKLT-project/final-report-evidence/v2/tc1b-opt-5e5051ce-result.json
 ```
 
@@ -307,7 +307,7 @@ for s in c["stages"]:
 
 ```bash
 python3 -c '
-import json, sys
+import json, pathlib, sys
 d = json.load(open(sys.argv[1]))
 p_down = d["cases"]["G2-02"]
 p_rec  = d["cases"]["G2-03"]
@@ -315,7 +315,7 @@ print("=== PHA s2 DOWN (FAILOVER) ===")
 print("status      :", p_down["status"])
 print("bucket_diff :", p_down["bucket_diff"])
 print("flows       :", p_down["flows"]["distribution"])
-print("pcap_counts :", {k: v.get("packet_count") for k, v in p_down["captures"].items()})
+print("pcap_counts :", [(pathlib.Path(c["pcap"]).name, c.get("checksum_validated_packets")) for c in p_down["captures"]])
 print("\n=== PHA s2 PHỤC HỒI (PROTECTED FAILBACK) ===")
 print("status      :", p_rec["status"])
 print("reint_diff  :", p_rec["reintegration_diff"])

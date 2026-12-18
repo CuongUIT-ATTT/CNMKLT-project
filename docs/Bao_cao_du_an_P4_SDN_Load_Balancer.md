@@ -715,7 +715,7 @@ Toàn bộ các tệp mã nguồn P4, artifact biên dịch, binary đo tải C 
 | `load_balancer_case2.p4` | Mã nguồn `P4_16` | `p4src/load_balancer_case2.p4` (5 bảng `flow_pin`) | `420f8693ea903f7a949c4ef99893064218ed9940291010b649d26167864e8de5` | **`PASS`** |
 | `load_balancer.json` | Pipeline BMv2 | `build/load_balancer.json` (dùng cho `TC01`, `TC01b`, `TC03`, `TC04`) | `559cf0631a5c1ee558ba0fc70d51e7774d43f81682b243c2c7066dcb51bf05e3` | **`PASS`** |
 | `load_balancer.p4info.txt` | Lược đồ `P4Info` | `build/load_balancer.p4info.txt` (4 bảng) | `d40505bcb17dba2d7c2a8d7fd3c082872ba53423c0bc252319c742827ff73b17` | **`PASS`** |
-| `case2-recovery.json` | Pipeline BMv2 | `build/case2-recovery.json` (dùng cho `TC02`) | `d41ba5290135e04b128031ac3cbe591c24f202121ccb3516bc8c0f007dd79c52` | **`PASS`** |
+| `case2-recovery.json` (biên dịch trên `main`) | Pipeline BMv2 | `build/case2-recovery.json` (từ `p4src/load_balancer_case2.p4`; cùng `P4Info` `324547e9...` với bản chạy `TC02` `a0ec2d6c` có `bmv2_json_sha256: 972241cbc89fe29d41ecc50889c60e0788512b3d97ea6f786673411c8c41b34c` do khác tiền tố tên tệp nguồn trong metadata biên dịch) | `d41ba5290135e04b128031ac3cbe591c24f202121ccb3516bc8c0f007dd79c52` | **`PASS`** |
 | `case2-recovery.p4info.txt` | Lược đồ `P4Info` | `build/case2-recovery.p4info.txt` (5 bảng) | `324547e9880886da5d65cebce23ddae78a3eb1d58a9093ba8bb4e08420c37a1c` | **`PASS`** |
 | `tc1b-fast-backend` | Binary C `epoll` | `build/tc1b-fast-backend` (backend `TC01b`) | `301756f2ee6a9a6338096788220e00d00b0f88550a95f263ca674ce9aa501ad0` | **`PASS`** |
 | `tc1b-fast-client` | Binary C `epoll` | `build/tc1b-fast-client` (client `TC01b`) | `6389f516805d8691ce4b9ea2af5126833ac5c12d9a53099257d0c794b1f7c242` | **`PASS`** |
