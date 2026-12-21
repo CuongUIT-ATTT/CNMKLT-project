@@ -4,11 +4,11 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,7 +63,7 @@ class ToolchainBootstrapTests(unittest.TestCase):
         return (
             f"source {shlex.quote(str(BOOTSTRAP))}; "
             "require_ubuntu_26() { :; }; "
-            f"main --apt-simulate --report-dir {shlex.quote(str(report))}"
+            f"main --apt-simulate --dell-mount --report-dir {shlex.quote(str(report))}"
         )
 
     def fake_preflight_environment(
@@ -350,7 +350,111 @@ class ToolchainBootstrapTests(unittest.TestCase):
             self.assertIn("refusing installation without --approve-install", result.stderr)
             self.assertFalse(calls.exists(), result.stdout + result.stderr)
 
-    def test_simulation_rejects_unmounted_and_wrong_filesystems_before_apt(self) -> None:
+    def test_default_simulation_needs_no_lab_directory_or_sudo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            calls = self.fake_preflight_environment(project)
+            for tool in ("sudo", "df", "findmnt"):
+                self.write_stub(project, tool, "exit 99")
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; require_ubuntu_26() {{ :; }}; "
+                f"PROJECT_ROOT={shlex.quote(tmp)}; main --apt-simulate",
+                env={"PATH": f"{project}:{os.environ['PATH']}"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(
+                (project / "artifacts/apt-review/apt-simulate-summary.txt").is_file()
+            )
+            self.assertTrue(calls.read_text().startswith("-s install "))
+
+    def test_directory_checks_on_shared_and_separate_filesystems(self) -> None:
+        gib = 1 << 30
+        for options, device, system, lab, allowed in (
+            ("rw,relatime", 1, 35 * gib, 35 * gib, True),
+            ("rw", 1, 35 * gib - 1, 35 * gib - 1, False),
+            ("rw", 2, 5 * gib, 30 * gib, True),
+            ("rw", 2, 5 * gib - 1, 30 * gib, False),
+            ("rw", 2, 5 * gib, 30 * gib - 1, False),
+            ("ro", 1, 40 * gib, 40 * gib, False),
+            ("rw,noexec", 1, 40 * gib, 40 * gib, False),
+        ):
+            with (
+                self.subTest(options=options, system=system, lab=lab),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
+                directory = Path(tmp)
+                self.write_stub(directory, "findmnt", f"echo {options}")
+                self.write_stub(
+                    directory,
+                    "stat",
+                    'case "$2" in %u) echo 0;; %a) echo 755;; '
+                    f"%d) if [[ $3 == / ]]; then echo 1; else echo {device}; fi;; esac",
+                )
+                self.write_stub(
+                    directory,
+                    "df",
+                    f"if [[ $3 == / ]]; then echo {system}; else echo {lab}; fi",
+                )
+                result = self.run_shell(
+                    f"source {shlex.quote(str(BOOTSTRAP))}; ROOT={shlex.quote(tmp)}/lab; require_new_storage",
+                    env={"PATH": f"{directory}:{os.environ['PATH']}"},
+                )
+                self.assertEqual(result.returncode == 0, allowed, result.stderr)
+                self.assertFalse((directory / "lab").exists())
+
+    def test_directory_install_refuses_existing_directory_and_dangling_link(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.write_stub(
+                directory, "stat", "if [[ $2 == %u ]]; then echo 0; else echo 755; fi"
+            )
+            (directory / "old").mkdir()
+            (directory / "link").symlink_to(directory / "absent")
+            for name in ("old", "link"):
+                result = self.run_shell(
+                    f"source {shlex.quote(str(BOOTSTRAP))}; ROOT={shlex.quote(tmp)}/{name}; require_new_storage",
+                    env={"PATH": f"{directory}:{os.environ['PATH']}"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("already exists", result.stderr)
+
+    def test_protected_change_blocks_directory_install_before_sudo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            calls = self.fake_preflight_environment(
+                directory, apt_output="Inst openvswitch-switch (3.7)"
+            )
+            self.write_stub(
+                directory, "sudo", f"touch {shlex.quote(tmp)}/sudo-called; exit 91"
+            )
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; check_host() {{ :; }}; "
+                f"main --bootstrap --approve-install --report-dir {shlex.quote(tmp)}/reports",
+                env={"PATH": f"{directory}:{os.environ['PATH']}"},
+            )
+            self.assertIn("protected SSH/network/OVS", result.stderr)
+            self.assertTrue(calls.is_file())
+            self.assertFalse((directory / "sudo-called").exists())
+
+    def test_simulation_cannot_turn_into_installation(self) -> None:
+        result = self.run_shell(
+            f"bash {shlex.quote(str(BOOTSTRAP))} --apt-simulate --bootstrap --approve-install"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("select exactly one mode", result.stderr)
+
+    def test_generated_environment_has_no_empty_library_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_shell(
+                f"source {shlex.quote(str(BOOTSTRAP))}; TOOLCHAIN_ROOT={shlex.quote(tmp)}; "
+                'unset LD_LIBRARY_PATH; write_environment_file; source "$TOOLCHAIN_ROOT/env.sh"; '
+                '[[ $LD_LIBRARY_PATH == "$PREFIX/lib:$PREFIX/lib64" ]]'
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dell_simulation_rejects_unmounted_and_wrong_filesystems_before_apt(self) -> None:
         cases = (
             ("unmounted", None, "/opt/p4-lab", "/dev/sda3", "ext4", "rw,relatime", "/opt/p4-lab is not a mount point"),
             ("wrong-target", "/unexpected", "/unexpected", "/dev/sda3", "ext4", "rw,relatime", "unexpected mount target"),
@@ -376,7 +480,7 @@ class ToolchainBootstrapTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertFalse(calls.exists(), result.stdout + result.stderr)
 
-    def test_simulation_rejects_low_capacity_before_apt_and_accepts_thresholds(self) -> None:
+    def test_dell_simulation_rejects_low_capacity_before_apt_and_accepts_thresholds(self) -> None:
         for name, root_gib, lab_gib, message in (
             ("root", 4, 30, "requires at least 5 GiB free on /"),
             ("lab", 5, 29, "requires at least 30 GiB free on /opt/p4-lab"),
@@ -504,7 +608,7 @@ class ToolchainBootstrapTests(unittest.TestCase):
         return (
             f"source {shlex.quote(str(BOOTSTRAP))}; "
             "require_ubuntu_26() { :; }; "
-            f"main --apt-investigate-systemd --report-dir {shlex.quote(str(report))} {quoted_arguments}"
+            f"main --apt-investigate-systemd --dell-mount --report-dir {shlex.quote(str(report))} {quoted_arguments}"
         )
 
     def test_investigation_requires_explicit_report_and_rejects_invalid_modes(self) -> None:
@@ -681,6 +785,15 @@ class ToolchainBootstrapTests(unittest.TestCase):
         investigator = load_investigator()
         shell = BOOTSTRAP.read_text(encoding="utf-8")
         lock = LOCK.read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        setup = readme.split("## 1. Chuẩn bị môi trường", 1)[1].split("## 2. ", 1)[0]
+        packages = tuple(shell.split("APT_PACKAGES=(", 1)[1].split(")", 1)[0].split())
+        self.assertEqual(packages, investigator.BASELINE)
+        self.assertNotIn("apt-get install", setup)
+        self.assertNotIn("libboost-dev", setup)
+        for pin in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+            if "==" in pin and not pin.startswith("#"):
+                self.assertIn(f"`{pin}`", setup)
         for package in investigator.BASELINE:
             self.assertRegex(shell, rf"(?:^|\s){package}(?:\s|$)")
             self.assertIn(f"    - {package}", lock)

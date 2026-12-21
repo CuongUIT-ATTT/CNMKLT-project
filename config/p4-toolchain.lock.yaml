@@ -7,6 +7,12 @@ profile:
     The pinned component set is from the p4lang/tutorials Ubuntu 24.04
     2025-Jun-01 profile. Ubuntu 26.04 is not an upstream-supported target;
     every component gate must pass without changing these pins.
+storage:
+  default: new-directory
+  parent: /opt
+  free_gib: {system: 5, build: 30, shared: 35}
+  dell_mount: {source: /dev/sda3, filesystem: ext4, options: [rw, exec]}
+  reports: artifacts/
 paths:
   root: /opt/p4-lab
   sources: /opt/p4-lab/src/p4-2025-jun-01
@@ -130,7 +136,7 @@ build:
 host_protection:
   prohibited_operations:
     - Execute unreviewed upstream installer scripts.
-    - Write outside /opt/p4-lab except an approved APT transaction database/cache change.
+    - Write outside /opt/p4-lab except for checkout reports, an explicit report directory or an approved APT transaction.
     - Modify SSH, Wi-Fi, firewall, NetworkManager, systemd-networkd, default routes, OVS bridges, or Mininet state.
     - Run mn -c, ovs-vsctl mutation commands, simple_switch_grpc, or P4Runtime provisioning during installation.
   linker_policy: No ldconfig or /etc/ld.so.conf.d change; use the generated isolated environment file.

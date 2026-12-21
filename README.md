@@ -16,7 +16,7 @@ Bộ cân bằng tải TCP lớp 4 (Layer-4 Load Balancer) xây dựng trên n�
 - `services/` — Dịch vụ HTTP mẫu (`backend_data` `:8080`, `health_endpoint` `:80`).
 - `topology/` — Cấu hình Mininet (7 cổng chuẩn; 8 cổng cho `TC04`), thiết lập ARP tĩnh và khởi chạy `simple_switch_grpc`.
 - `tools/` — Script kiểm tra tĩnh/môi trường, bootstrap toolchain, biên dịch (`compile_p4.sh`, `compile-case2-recovery.sh`, `compile-tc1b.sh`), bộ đo C `epoll` (`tools/tc1b/`) và các runner thực nghiệm `TC01`–`TC04`.
-- `tests/` — Kiểm thử đơn vị (`tests/unit/`, 168 test) và kiểm thử hợp đồng `P4Info` (`tests/contract/`, 1 test).
+- `tests/` — Kiểm thử đơn vị (`tests/unit/`, xem mục 2.4) và kiểm thử hợp đồng `P4Info` (`tests/contract/`, 1 test).
 - `demo/` — Giao diện web trực quan hóa topology, bảng 192 bucket và kết quả thực nghiệm (`demo/server.py`).
 - `docs/` — Báo cáo đầy đủ ([Bao_cao_du_an_P4_SDN_Load_Balancer.md](docs/Bao_cao_du_an_P4_SDN_Load_Balancer.md)), hướng dẫn đọc kết quả/PCAP ([Huong_dan_chay_va_doc_ket_qua_P4_SDN.md](docs/Huong_dan_chay_va_doc_ket_qua_P4_SDN.md)) và đặc tả kỹ thuật.
 - `final-report-evidence/v2/` — 6 tệp `result.json` thực nghiệm đã xác minh kèm `manifest.sha256` ([README](final-report-evidence/v2/README.md)).
@@ -24,49 +24,84 @@ Bộ cân bằng tải TCP lớp 4 (Layer-4 Load Balancer) xây dựng trên n�
 
 ---
 
-## 1. Khởi tạo môi trường
+## 1. Chuẩn bị môi trường
 
-Dự án sử dụng **hai môi trường Python tách biệt** để không trộn gói hệ thống và công cụ dev:
+Hướng dẫn bắt đầu trên máy đã chạy Linux. [Bộ cài tự động](tools/bootstrap_ubuntu_p4_toolchain.sh) hiện chỉ nhận **Ubuntu 26.04** với **Python 3.14**. Cấu hình này vẫn ở mức thử nghiệm. Không cần SSH đến Dell hay truy cập dịch vụ LAN.
 
-| Môi trường | Đường dẫn | Có sẵn | Dùng cho |
-| :--- | :--- | :--- | :--- |
-| **Toolchain venv** (`$PYTHON`) | `/opt/p4-lab/toolchains/p4-2025-jun-01/venv/bin/python` | `p4.v1.p4runtime_pb2`, `mininet`, `grpc`, `protobuf`, `scapy`, `PyYAML`, `requests` | Biên dịch/kiểm tra `P4Info`, `tests/contract/`, `controller/cli.py`, chạy runtime `TC01`–`TC04` |
-| **Project venv** (`.venv`) | `./.venv/bin/python` | `pytest`, `ruff`, `mininet`, `grpc`, `scapy`, `PyYAML`, `requests` *(không có `p4` bindings)* | Chạy bộ test đơn vị `tests/unit/` và lint `ruff` |
+### 1.1. Máy mới
 
-### 1.1. Tải mã nguồn và tạo `.venv` cho kiểm thử
+Nếu đã giải nén mã nguồn, mở thư mục chứa `README.md` và `tools/`. Nếu dùng Git, lấy mã nguồn bằng hai lệnh sau.
 
 ```bash
 git clone https://github.com/CuongUIT-ATTT/CNMKLT-project.git
 cd CNMKLT-project
-
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
 ```
 
-### 1.2. Cài đặt hoặc nạp toolchain P4/BMv2/Mininet
+Chạy các lệnh tiếp theo từ thư mục gốc repo bằng tài khoản thường có quyền sudo. Dùng shell mới để bộ cài nhận đúng Python hệ thống.
 
-- **Trên máy đã cài sẵn toolchain** (ví dụ máy lab `ubuntu-dell`): chỉ cần nạp biến môi trường cho phiên shell hiện tại:
+#### Phụ thuộc của lab
+
+| Thành phần | Cách chuẩn bị |
+| --- | --- |
+| Open vSwitch (OVS) | Lab cần đọc được trạng thái OVS trước khi tạo topology. Bộ cài không thay đổi cấu hình OVS. |
+| Mininet và tcpdump | Bootstrap cài khi được duyệt. Mininet dùng network namespace và cần `CAP_NET_ADMIN` khi chạy thực nghiệm. |
+| P4Runtime, PI, BMv2 và p4c | Bootstrap lấy `p4runtime_lib` từ tutorials, dựng PI, BMv2 và p4c theo các phiên bản trong [lock](config/p4-toolchain.lock.yaml). |
+| Thư viện Python của lab | Bootstrap tạo venv riêng theo [requirements-p4-toolchain.txt](requirements-p4-toolchain.txt) gồm `PyYAML==6.0.3`, `requests==2.32.5`, `grpcio==1.85.1`, `protobuf==6.33.6` và `scapy==2.8.0`. |
+
+#### Kiểm tra và cài toolchain
+
+Cần 35 GiB trống nếu `/` và `/opt` chung hệ thống tệp, hoặc 5 GiB ở `/` và 30 GiB ở `/opt` nếu tách riêng. Bộ cài tự tạo thư mục `/opt/p4-lab` trên ổ hiện có. Nếu đã có toolchain, xem mục 1.2.
 
 ```bash
-source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh
-```
-
-- **Trên máy Ubuntu mới chưa có `/opt/p4-lab`:** xem mô phỏng gói APT ở chế độ chỉ đọc trước, rồi mới chạy cài đặt thật (tham số pin nằm ở `config/p4-toolchain.lock.yaml` và `requirements-p4-toolchain.txt`):
-
-```bash
-# Bước chỉ đọc (mô phỏng APT, không thay đổi hệ thống)
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --check-host
+sudo ovs-vsctl --timeout=5 show
 bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-simulate
-
-# Chỉ chạy khi đã rà soát output mô phỏng ở trên
-sudo bash tools/bootstrap_ubuntu_p4_toolchain.sh --bootstrap --approve-install
-source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh
+cat artifacts/apt-review/apt-simulate-summary.txt
 ```
 
-> **Lưu ý về `bmv2-opt` cho `TC01b`:** trên máy lab `ubuntu-dell`, bản `simple_switch_grpc` tối ưu (`3,8 MB`, `-O3 -march=native -DNDEBUG --disable-logging-macros --disable-elogger`) được đặt riêng tại `/opt/p4-lab/toolchains/bmv2-opt/bin/simple_switch_grpc` để tách biệt với bản gốc `86 MB`. Hiện kho chưa kèm script build tự động cho `bmv2-opt`; trên máy chưa có `bmv2-opt`, vẫn chạy được `TC01b` ở chế độ đối chứng với BMv2 gốc.
+Chỉ tiếp tục khi `--check-host` và `--apt-simulate` báo PASS, OVS phản hồi và bạn đồng ý với các thay đổi trong báo cáo. Nếu kiểm tra thất bại, xử lý lỗi được báo trước khi chạy lại. Mô phỏng không cần `/opt/p4-lab` và không cài đặt gì.
 
-### 1.3. Biên dịch toàn bộ artifact (bắt buộc trước khi chạy test)
+```bash
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --bootstrap --approve-install
+```
 
-Chạy trong cùng shell đã `source .../env.sh` (không cần `sudo`). Thư mục `build/` nằm trong `.gitignore` nên phải biên dịch sau khi clone:
+Script tự gọi sudo khi cần và chỉ tạo `env.sh` sau khi xác minh toolchain thành công. Nếu quá trình dựng bị ngắt, xem log ở `/opt/p4-lab/logs/p4-2025-jun-01/`. Bộ cài mặc định từ chối ghi đè thư mục đã tồn tại.
+
+### 1.2. Máy đã có toolchain và cấu hình Dell cũ
+
+Nếu đã có toolchain được xác minh, bỏ qua 1.1 và nạp môi trường ở 1.3. Chỉ profile Dell cũ dùng `--dell-mount` để kiểm tra mount ext4 riêng trên `/dev/sda3`. Máy mới không cần chọn thiết bị hay thay đổi phân vùng. Bản `bmv2-opt` riêng của Dell chỉ dùng cho TC01b chế độ A. Trên máy mới dùng chế độ B.
+
+### 1.3. Môi trường Python và công cụ kiểm thử
+
+**Tùy chọn cho unit test và lint.** Tạo venv dev một lần. [requirements-dev.txt](requirements-dev.txt) gồm pytest và ruff cùng các gói trong [requirements.txt](requirements.txt) là PyYAML, requests, grpcio, protobuf và scapy. Giữ riêng venv này vì nó yêu cầu protobuf <6 và không có P4 bindings.
+
+```bash
+/usr/bin/python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+```
+
+**Bắt buộc cho lab.** Nạp môi trường runtime trong mỗi shell. Chỉ dùng repo và toolchain tin cậy vì các lệnh chạy thực nghiệm cần quyền root.
+
+```bash
+source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh
+"$PYTHON" -I -c 'import mininet, grpc, yaml, scapy, p4.v1.p4runtime_pb2, p4runtime_lib'
+mkdir -p artifacts
+```
+
+## 2. Biên dịch và kiểm tra môi trường
+
+### 2.1. Biên dịch và kiểm tra nhanh
+
+Chạy lệnh dưới đây bằng tài khoản thường. Script xác minh toolchain, biên dịch cả hai pipeline P4 và hai chương trình C, kiểm tra cấu hình, chạy thử kế hoạch TC03/TC04 ngoại tuyến rồi kiểm tra môi trường theo mục 2.2. Không tạo topology hay phát tải.
+
+```bash
+bash tools/prepare_lab.sh
+```
+
+Khi thấy `PASS: compilation, offline checks and environment audit`, có thể đọc 3.1 rồi chạy TC04 ở 3.6 để kiểm tra VIP và NAT hai chiều trong lab. Nếu bị chặn, xem mục 2.2–2.3 trước khi thử lại.
+
+<details>
+<summary>Lệnh biên dịch riêng để kiểm tra từng bước</summary>
 
 ```bash
 # 1. Pipeline 4 bảng chuẩn (TC01, TC01b, TC03, TC04)
@@ -75,7 +110,7 @@ P4C=p4c-bm2-ss sh tools/compile_p4.sh
 # 2. Pipeline 5 bảng có flow_pin (TC02)
 P4C=p4c-bm2-ss PYTHON="$PYTHON" bash tools/compile-case2-recovery.sh
 
-# 3. Hai binary C epoll cho bộ đo tải TC01b (cần gcc)
+# 3. Hai binary C epoll cho bộ đo tải TC01b
 bash tools/compile-tc1b.sh
 ```
 
@@ -84,19 +119,16 @@ Kết quả mong đợi trong `build/`:
 - `case2-recovery.json`, `case2-recovery.p4info.txt`, `case2-recovery.manifest.json`
 - `tc1b-fast-backend`, `tc1b-fast-client`
 
----
+</details>
 
-## 2. Kiểm tra trạng thái
-
-### 2.1. Kiểm tra kho Git, artifact và mã băm toàn vẹn
+<details>
+<summary>Kiểm tra mã băm và đối chiếu bằng chứng đã lưu</summary>
 
 ```bash
-cd CNMKLT-project
-source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh
-
-git status -sb
-git log -n 3 --oneline --decorate
-
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git status -sb
+  git log -n 3 --oneline --decorate
+fi
 ls -lh build/load_balancer.json build/load_balancer.p4info.txt \
        build/case2-recovery.json build/case2-recovery.p4info.txt \
        build/tc1b-fast-backend build/tc1b-fast-client
@@ -114,7 +146,11 @@ Mã băm tham chiếu của artifact biên dịch trên `main`:
 - `build/case2-recovery.p4info.txt`: `324547e9880886da5d65cebce23ddae78a3eb1d58a9093ba8bb4e08420c37a1c`
 - `build/case2-recovery.json`: `d41ba5290135e04b128031ac3cbe591c24f202121ccb3516bc8c0f007dd79c52` *(bản chạy `TC02` `a0ec2d6c` có `972241cb...` do tên tệp nguồn trước khi đổi sang `load_balancer_case2.p4`; `P4Info` giống hệt từng bit)*
 
+</details>
+
 ### 2.2. Kiểm tra cấu hình, hợp đồng P4 và môi trường
+
+Khi cần chẩn đoán, chạy riêng các lệnh dưới đây bằng tài khoản thường. `check_environment.py` kiểm tra công cụ, quyền và các xung đột có thể ảnh hưởng đến lab mà không khởi động Mininet hay BMv2. Kết quả được ghi vào `artifacts/environment.json`.
 
 ```bash
 "$PYTHON" -I tools/validate_config.py
@@ -125,27 +161,23 @@ Mã băm tham chiếu của artifact biên dịch trên `main`:
 "$PYTHON" -I tools/verify_p4_toolchain.py --root /opt/p4-lab --output artifacts/toolchain-verification.json
 ```
 
-*(Lưu ý: `check_environment.py` chỉ cho phép ghi `--output` bên trong thư mục dự án, ví dụ `artifacts/`.)*
+Chỉ tiếp tục khi các lệnh đều thành công và trường `status` ở cấp cao nhất trong `artifacts/environment.json` là `PASS`. Nếu thấy `BLOCKED`, xem `safety_audit` và danh sách công cụ còn thiếu trong tệp này. Đường dẫn `--output` phải nằm trong thư mục dự án.
 
-### 2.3. Kiểm tra lab sạch và dịch vụ nền trước/sau khi chạy thực nghiệm
+### 2.3. Kiểm tra tài nguyên lab trước/sau khi chạy thực nghiệm
 
 ```bash
 # Không được còn tiến trình / giao diện lab hoặc cổng gRPC/Thrift bị chiếm
 ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
-ip -o link show | grep -E 'lb-eth|s[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ss -tlnp | grep -E ':50051|:9090' || echo "OK_LAB_PORTS_CLEAN"
-
-# Kiểm tra các dịch vụ mẫu / dashboard ngoài lab (nếu có dùng systemd --user trên ubuntu-dell)
-systemctl --user is-active cnmklt-demo.service cnmklt-backend-data.service cnmklt-health-endpoint.service || true
-ss -tlnp | grep -E ':8081|:8082|:8090' || echo "NO_DEMO_PORTS_LISTENING"
 ```
 
 ### 2.4. Chạy bộ kiểm thử ngoại tuyến (không cần `sudo`, không dựng Mininet)
 
-Phải hoàn tất Mục 1.3 trước để `test_tc1b.py` và `test_tc04_standalone.py` có đủ tệp trong `build/`:
+Chuẩn bị venv dev ở 1.3 và hoàn tất mục 2.1 trước để `test_tc1b.py` và `test_tc04_standalone.py` có đủ tệp trong `build/`:
 
 ```bash
-# 1. 168 unit test (gồm lõi, reconciler, TC01b, TC02, TC03, TC04)
+# 1. Unit test (gồm lõi, reconciler, TC01b, TC02, TC03, TC04)
 .venv/bin/pytest -q tests/unit
 
 # 2. 7 unit test của bộ phát tải TC01
@@ -161,7 +193,7 @@ python3 tools/testcases-v2/test_tc01.py -v
 "$PYTHON" -I tools/acceptance_v2/cases34.py
 ```
 
-Tổng kiểm thử đơn vị mong đợi: **`181 / 181 PASS`** (`168` `tests/unit` + `7` `test_tc01.py` + `6` `demo/test_demo.py`) và **`1 / 1 PASS`** cho `tests/contract`.
+Test dashboard `test_crc16_matches_live_g2_flows` đọc kết quả thực nghiệm cũ trong `artifacts/` qua [load_runtime_evidence](demo/server.py). Trên bản clone mới, thiếu dữ liệu này có thể gây lỗi `NoneType`. Ghi nhận riêng lỗi này khi báo cáo. TC01–TC04 không phụ thuộc vào dữ liệu đó.
 
 ---
 
@@ -170,15 +202,15 @@ Tổng kiểm thử đơn vị mong đợi: **`181 / 181 PASS`** (`168` `tests/u
 ### 3.1. Quy tắc an toàn bắt buộc
 
 1. Chỉ phát lưu lượng tới VIP `10.0.0.100:80` từ các namespace client Mininet (`c1`, `c2`, `c3`); **không** phát tải vào dashboard `:8090` hay dịch vụ LAN.
-2. Mọi kịch bản đều chạy qua **2 pha bắt buộc**: `--preflight-only` (chỉ đọc/kiểm tra điều kiện an toàn) rồi mới tới `--operator-approved-runtime` (dựng Mininet/BMv2, đo thật và dọn dẹp). Biên nhận preflight sẽ tự chuyển vào `*-preflight-consumed` sau khi dùng.
+2. Mọi kịch bản đều chạy qua **2 pha bắt buộc**: `--preflight-only` (kiểm tra đặc quyền, tạo và xóa namespace tạm, ghi biên nhận) rồi mới tới `--operator-approved-runtime` (dựng Mininet/BMv2, đo thật và dọn dẹp). Biên nhận preflight sẽ tự chuyển vào `*-preflight-consumed` sau khi dùng.
 3. **Chạy tuần tự từng kịch bản**; chỉ chuyển sang kịch bản kế tiếp khi kiểm tra cleanup in đủ `OK_PROCS_CLEAN` và `OK_LINKS_CLEAN`.
-4. Chạy trong cùng shell đã thực hiện `cd CNMKLT-project` và `source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh`.
+4. Chạy từ thư mục gốc repo trong cùng shell đã nạp `source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh`.
 
 ```bash
 # Hàm kiểm tra dọn sạch nhanh (chạy sau mỗi test case)
 check_clean() {
   ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
-  ip -o link show | grep -E 'lb-eth|s[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
+  ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 }
 ```
 
@@ -203,6 +235,26 @@ check_clean
 
 ### 3.3. `TC01b` — Cô lập nút cổ chai (`C epoll`, cùng `build/load_balancer.json`)
 
+**Chế độ B trên máy mới** dùng BMv2 mặc định.
+
+```bash
+sudo -v
+sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
+  tools/run_tc1b_runtime_acceptance.py \
+  --preflight artifacts/tc1b-preflight.json \
+  --artifact-dir artifacts/tc1b-runtime \
+  --preflight-only && \
+sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
+  tools/run_tc1b_runtime_acceptance.py \
+  --preflight artifacts/tc1b-preflight.json \
+  --artifact-dir artifacts/tc1b-runtime \
+  --operator-approved-runtime
+check_clean
+```
+
+<details>
+<summary>Chế độ A trên Dell có BMv2 tối ưu</summary>
+
 - **Chế độ A — Tối ưu `bmv2-opt` (yêu cầu `/opt/p4-lab/toolchains/bmv2-opt/bin/simple_switch_grpc`):**
 
 ```bash
@@ -222,7 +274,8 @@ sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
 check_clean
 ```
 
-- **Chế độ B — Đối chứng với BMv2 mặc định (`86 MB`, không cần `bmv2-opt`):** thay `OPT_PATH`/`OPT_LD` bằng `"$PATH"`/`"$LD_LIBRARY_PATH"` và đổi tên `--preflight artifacts/tc1b-preflight.json --artifact-dir artifacts/tc1b-runtime`.
+</details>
+
 - Kỳ vọng trên CPU 2 lõi: `PARTIAL_PASS_SATURATION_PROVEN` — bản `bmv2-opt` đạt **`PASS` `8/16` nấc (`200 → 2.000 RPS`, đỉnh `2.942,67 RPS`, `0` `ListenDrops`)**; bản BMv2 gốc đạt `PASS` `2/14` nấc (`200`, `400 RPS`).
 
 ### 3.4. `TC02` — Hạ `s2` và phục hồi có bảo vệ 2 kết nối TCP mẫu (`flow_pin`)
@@ -271,13 +324,19 @@ check_clean
 
 ### 3.6. `TC04` — Mở rộng ngang thêm máy chủ `s4` (topology 8 cổng)
 
+Dùng TC04 làm lần chạy thử nội bộ trước khi đo tải. Đây là toàn bộ TC04. Cần root với `CAP_NET_ADMIN` và trạng thái OVS đọc được. Chạy từng khối, kiểm tra `TC04 preflight status: PASS` và xem biên nhận trước khi cho phép runtime. Đọc `artifacts/tc04-runtime/<run_id>/result.json` của lần vừa chạy và kiểm tra cleanup ở 2.3.
+
 ```bash
 sudo -v
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc04_runtime_acceptance.py \
   --preflight artifacts/tc04-preflight.json \
   --artifact-dir artifacts/tc04-runtime \
-  --preflight-only && \
+  --preflight-only
+cat artifacts/tc04-preflight.json
+```
+
+```bash
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc04_runtime_acceptance.py \
   --preflight artifacts/tc04-preflight.json \
@@ -336,13 +395,8 @@ Mặc định `demo/server.py` bind `0.0.0.0:8090`, tự trỏ `REPO_ROOT` về 
 ## 6. Xử lý nhanh các lỗi thường gặp
 
 1. **`$PYTHON` rỗng hoặc `p4c-bm2-ss` không tìm thấy:** chạy lại `source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh` trong phiên shell hiện tại.
-2. **`test_tc1b.py` hoặc `test_tc04_standalone.py` báo thiếu tệp trong `build/`:** chạy đủ 3 lệnh biên dịch ở Mục 1.3 trước khi chạy `pytest`.
+2. **`test_tc1b.py` hoặc `test_tc04_standalone.py` báo thiếu tệp trong `build/`:** chạy đủ 3 lệnh biên dịch ở Mục 2.1 trước khi chạy `pytest`.
 3. **`test_p4info_contract.py` bị `SKIPPED` khi chạy bằng `.venv/bin/pytest`:** đây là hành vi bình thường vì `.venv` không chứa `p4.v1.p4runtime_pb2`; chạy lại bằng `"$PYTHON" -I -m unittest discover -s tests/contract -t . -p 'test_*.py' -v` (Mục 2.4).
 4. **Preflight báo không tồn tại hoặc đã dùng (`already consumed`):** chạy lại cả cặp `--preflight-only && --operator-approved-runtime`.
-5. **`TC01b` chỉ đạt `~400 RPS`:** quên đặt `OPT_PATH`/`OPT_LD` trỏ tới `/opt/p4-lab/toolchains/bmv2-opt` trước `$PATH`/`$LD_LIBRARY_PATH` nên runner gọi nhầm bản `simple_switch_grpc` gốc `86 MB`. Kiểm tra bằng trường `switch.command[0]` trong `result.json`.
-6. **Còn sót tiến trình hoặc giao diện `lb-eth*` sau khi bấm `Ctrl+C`:**
-   ```bash
-   sudo pkill -f 'simple_switch_grpc.*load_balancer|simple_switch_grpc.*case2-recovery|tc1b-fast-' || true
-   sudo mn -c
-   check_clean
-   ```
+5. **TC01b đạt tốc độ thấp hơn kết quả Dell.** Kiểm tra `switch.command[0]` trong `result.json`, chế độ A/B và CPU trước khi so sánh.
+6. **Còn tiến trình hoặc giao diện sau khi ngắt.** Dừng các lần chạy tiếp theo. Xác định đúng tài nguyên của lần chạy theo log và PID rồi nhờ quản trị viên lab xử lý nếu chưa rõ chủ sở hữu. Tránh dọn toàn bộ Mininet hoặc giết tiến trình theo mẫu.

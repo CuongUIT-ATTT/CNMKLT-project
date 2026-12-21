@@ -50,12 +50,16 @@ PROTECTED_PACKAGES=(
 usage() {
   cat <<'EOF'
 Usage:
-  tools/bootstrap_ubuntu_p4_toolchain.sh --apt-simulate [--report-dir DIR]
-  tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd [--candidate NAME | --probe-package NAME] [--constraint-profile core-systemd|all-protected] --report-dir DIR
+  tools/bootstrap_ubuntu_p4_toolchain.sh --apt-simulate [--report-dir DIR] [--dell-mount]
+  tools/bootstrap_ubuntu_p4_toolchain.sh --check-host [--dell-mount]
+  tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd [--dell-mount] [--candidate NAME | --probe-package NAME] [--constraint-profile core-systemd|all-protected] --report-dir DIR
   tools/bootstrap_ubuntu_p4_toolchain.sh --repair-venv-system-site-packages
-  tools/bootstrap_ubuntu_p4_toolchain.sh --bootstrap --approve-install
+  tools/bootstrap_ubuntu_p4_toolchain.sh --bootstrap --approve-install [--report-dir DIR] [--dell-mount]
 
---apt-simulate is read-only: it records apt-get -s output and rejects removals
+Default installation creates a new directory at /opt/p4-lab on the existing
+filesystem. --check-host checks prerequisites without installing anything.
+--dell-mount explicitly selects the original dedicated ext4 /dev/sda3 checks.
+--apt-simulate writes reports in the checkout by default and needs no mount: it records apt-get -s output and rejects removals
 or transactions that install/upgrade protected SSH/network/OVS packages.
 --apt-investigate-systemd is read-only: it records installed/candidate package
 metadata and runs only apt-get -s candidate/probe simulations. It never changes
@@ -97,7 +101,7 @@ require_p4_mount() {
   [[ $target == /opt/p4-lab ]] || die "unexpected mount target: $target"
   [[ $source == /dev/sda3 ]] || die "expected /opt/p4-lab on /dev/sda3, found $source"
   [[ $fstype == ext4 ]] || die "expected ext4 /opt/p4-lab, found $fstype"
-  [[ $options == *rw* ]] || die '/opt/p4-lab is not mounted read-write'
+  [[ ,$options, == *,rw,* && ,$options, != *,noexec,* ]] || die '/opt/p4-lab is not mounted read-write'
 }
 
 require_python_314() {
@@ -116,6 +120,57 @@ require_capacity() {
   [[ ${LAB_AVAILABLE_GIB:-0} -ge 30 ]] || die "requires at least 30 GiB free on /opt/p4-lab for sources, builds, prefix, venv, and logs; found ${LAB_AVAILABLE_GIB:-0} GiB"
 }
 
+# No path from the environment or command line is passed to privileged mkdir.
+# Check the parent before APT and again before claiming a brand-new directory.
+require_new_storage() {
+  local stage=${1:-before} parent=${ROOT%/*} options root_device lab_device root_bytes lab_bytes gib=1073741824
+  [[ -d $parent && ! -L $parent ]] || die "expected a real directory: $parent"
+  [[ $(stat -c %u "$parent") == 0 ]] || die "expected root-owned parent: $parent"
+  local permissions
+  permissions=$(stat -c %a "$parent")
+  (( (8#$permissions & 0022) == 0 )) || die "unsafe group or world writable parent: $parent"
+  [[ ! -e $ROOT && ! -L $ROOT ]] || die "$ROOT already exists; use the existing verified profile or review the previous install"
+  options=$(findmnt -no OPTIONS -T "$parent") || die "cannot inspect $parent"
+  [[ ,$options, == *,rw,* && ,$options, != *,noexec,* ]] || die "$parent must be writable and allow execution"
+  root_device=$(stat -c %d /)
+  lab_device=$(stat -c %d "$parent")
+  root_bytes=$(df --output=avail -B1 / | tail -n 1)
+  lab_bytes=$(df --output=avail -B1 "$parent" | tail -n 1)
+  [[ $root_bytes =~ ^[[:space:]]*[0-9]+$ && $lab_bytes =~ ^[[:space:]]*[0-9]+$ ]] || die 'cannot measure free bytes'
+  ROOT_AVAILABLE_GIB=$((root_bytes / gib))
+  LAB_AVAILABLE_GIB=$((lab_bytes / gib))
+  if [[ $stage == after ]]; then
+    (( LAB_AVAILABLE_GIB >= 30 )) || die "requires 30 GiB on $parent after APT"
+  elif [[ $root_device == "$lab_device" ]]; then
+    (( LAB_AVAILABLE_GIB >= 35 )) || die "requires 35 GiB free when / and $parent share a filesystem"
+  else
+    (( ROOT_AVAILABLE_GIB >= 5 && LAB_AVAILABLE_GIB >= 30 )) || die "requires 5 GiB on / and 30 GiB on $parent"
+  fi
+}
+
+check_storage() {
+  if (( DELL_MOUNT )); then
+    require_p4_mount
+    require_capacity
+  else
+    require_new_storage
+  fi
+}
+
+check_host() {
+  [[ $(id -u) != 0 ]] || die 'run as the designated non-root lab user; the script invokes sudo only for apt and owned directory creation'
+  require_ubuntu_26
+  check_storage
+  local tool
+  for tool in sudo git python3 ip ss curl ethtool ovs-vsctl ps ping; do
+    command -v "$tool" >/dev/null || die "missing $tool; make it available on the lab host and rerun --check-host"
+  done
+  [[ $(command -v python3) == /usr/bin/python3 ]] || die 'start a fresh shell with /usr/bin/python3 first in PATH for Ubuntu Mininet'
+  require_python_314
+  [[ ! -e $TOOLCHAIN_ROOT && ! -L $TOOLCHAIN_ROOT ]] || die "toolchain already exists: $TOOLCHAIN_ROOT"
+  log "Host checks PASS: root=$ROOT_AVAILABLE_GIB GiB, lab=$LAB_AVAILABLE_GIB GiB free"
+}
+
 write_environment_file() {
   cat > "$TOOLCHAIN_ROOT/env.sh" <<EOF
 # Generated by bootstrap_ubuntu_p4_toolchain.sh. Source explicitly per shell.
@@ -125,9 +180,9 @@ export P4LAB_VENV=$VENV
 export PYTHON=$VENV/bin/python
 export P4C=$PREFIX/bin/p4c-bm2-ss
 export PATH=$PREFIX/bin:$VENV/bin:"\${PATH}"
-export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig:"\${PKG_CONFIG_PATH:-}"
-export LD_LIBRARY_PATH=$PREFIX/lib:$PREFIX/lib64:"\${LD_LIBRARY_PATH:-}"
-export CMAKE_PREFIX_PATH=$PREFIX:"\${CMAKE_PREFIX_PATH:-}"
+export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig"\${PKG_CONFIG_PATH:+:\$PKG_CONFIG_PATH}"
+export LD_LIBRARY_PATH=$PREFIX/lib:$PREFIX/lib64"\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+export CMAKE_PREFIX_PATH=$PREFIX"\${CMAKE_PREFIX_PATH:+:\$CMAKE_PREFIX_PATH}"
 # Deliberately unset: Python -I ignores PYTHONPATH. Pinned Python/P4Runtime
 # modules remain venv-owned; Ubuntu's Mininet is visible only through the
 # documented include-system-site-packages compatibility exception.
@@ -243,7 +298,7 @@ install_p4runtime_lib() {
 
 pip_install_pinned() {
   "$VENV/bin/python" -m pip install --upgrade pip setuptools wheel 2>&1 | tee "$LOG_ROOT/pip-bootstrap.log"
-  "$VENV/bin/python" -m pip install --require-virtualenv --no-input \
+  "$VENV/bin/python" -m pip install --require-virtualenv --no-input --ignore-installed \
     -r "$PROJECT_ROOT/requirements-p4-toolchain.txt" 2>&1 | tee "$LOG_ROOT/pip-install.log"
   "$VENV/bin/python" -m pip freeze --all | sort > "$MANIFEST_DIR/pip-freeze.txt"
 }
@@ -405,7 +460,7 @@ simulate_apt() {
   : > "$upgrades"
   : > "$removals"
   : > "$protected"
-  if ! apt-get -s install "${APT_PACKAGES[@]}" > "$raw" 2>&1; then
+  if ! LC_ALL=C apt-get -s install "${APT_PACKAGES[@]}" > "$raw" 2>&1; then
     write_apt_summary "$raw" "$summary" fail "$additions" "$upgrades" "$removals" "$protected"
     cat "$raw" >&2
     die "apt simulation itself failed; see $raw and $summary"
@@ -429,6 +484,7 @@ simulate_apt() {
 
 main() {
   MODE=
+  local DELL_MOUNT=0 mode_count=0
   REPORT_DIR=
   APPROVED=0
   INVESTIGATION_CANDIDATE=
@@ -436,6 +492,12 @@ main() {
   INVESTIGATION_CONSTRAINT_PROFILE=
   while (($#)); do
     case "$1" in
+      --check-host|--apt-simulate|--apt-investigate-systemd|--repair-venv-system-site-packages|--bootstrap)
+        (( ++mode_count == 1 )) || die 'select exactly one mode' ;;
+    esac
+    case "$1" in
+      --dell-mount) DELL_MOUNT=1 ;;
+      --check-host) MODE=check ;;
       --apt-simulate) MODE=simulate ;;
       --apt-investigate-systemd) MODE=investigate ;;
       --repair-venv-system-site-packages) MODE=repair-venv ;;
@@ -456,12 +518,15 @@ main() {
   fi
 
   case "$MODE" in
+    check)
+      [[ $APPROVED == 0 ]] || die '--approve-install is not valid with --check-host'
+      check_host
+      ;;
     simulate)
-      REPORT_DIR=${REPORT_DIR:-"$ARTIFACT_ROOT/apt-simulation-$(utc_now)"}
+      [[ $APPROVED == 0 ]] || die '--approve-install is not valid with --apt-simulate'
       require_ubuntu_26
-      require_p4_mount
-      require_capacity
-      mkdir -p "$REPORT_DIR"
+      if (( DELL_MOUNT )); then check_storage; fi
+      REPORT_DIR=${REPORT_DIR:-"$PROJECT_ROOT/artifacts/apt-review"}
       simulate_apt "$REPORT_DIR"
       ;;
     repair-venv)
@@ -477,8 +542,7 @@ main() {
         die '--constraint-profile requires --candidate revised-source-compatible'
       fi
       require_ubuntu_26
-      require_p4_mount
-      require_capacity
+      check_storage
       local investigation=(python3 -I "$PROJECT_ROOT/tools/investigate_ubuntu_apt_dependencies.py" --report-dir "$REPORT_DIR" --root-available-gib "$ROOT_AVAILABLE_GIB" --p4-lab-available-gib "$LAB_AVAILABLE_GIB")
       [[ -z ${INVESTIGATION_CANDIDATE:-} ]] || investigation+=(--candidate "$INVESTIGATION_CANDIDATE")
       [[ -z ${INVESTIGATION_PROBE:-} ]] || investigation+=(--probe-package "$INVESTIGATION_PROBE")
@@ -487,23 +551,26 @@ main() {
       ;;
     bootstrap)
       [[ $APPROVED == 1 ]] || die 'refusing installation without --approve-install'
-      [[ $(id -u) != 0 ]] || die 'run as the designated non-root lab user; the script invokes sudo only for apt and owned directory creation'
-      require_ubuntu_26
-      require_p4_mount
-      require_python_314
-      require_capacity
-      sudo -v
-      REPORT_DIR=${REPORT_DIR:-"$ROOT/artifacts/bootstrap-$(utc_now)"}
+      check_host
+      REPORT_DIR=${REPORT_DIR:-"$PROJECT_ROOT/artifacts/bootstrap-$(utc_now)"}
       simulate_apt "$REPORT_DIR"
+      # Never refresh indexes between the protected-package check and install.
+      sudo -v
       log 'Running approved APT installation after passed simulation'
-      sudo apt-get update 2>&1 | tee "$REPORT_DIR/apt-update.log"
-      sudo apt-get install -y "${APT_PACKAGES[@]}" 2>&1 | tee "$REPORT_DIR/apt-install.log"
+      sudo apt-get --no-remove install -y "${APT_PACKAGES[@]}" 2>&1 | tee "$REPORT_DIR/apt-install.log"
+      if (( DELL_MOUNT )); then
+        require_p4_mount
+      else
+        # Avoid writing to a changed or unexpectedly occupied location.
+        require_new_storage after
+        # mkdir without -p fails closed if another process claimed this path.
+        sudo mkdir -m 0755 "$ROOT"
+      fi
       sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0750 \
         "$SRC_ROOT" "$BUILD_ROOT" "$TOOLCHAIN_ROOT" "$MANIFEST_DIR" "$LOG_ROOT" "$ARTIFACT_ROOT" "$TMP_ROOT"
       export TMPDIR="$TMP_ROOT"
       export TMP="$TMP_ROOT"
       export TEMP="$TMP_ROOT"
-      write_environment_file
       export PATH="$PREFIX/bin:$VENV/bin:$PATH"
       export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
       export LD_LIBRARY_PATH="$PREFIX/lib:$PREFIX/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -525,7 +592,8 @@ main() {
       verify_components
       "$VENV/bin/python" -I "$PROJECT_ROOT/tools/verify_p4_toolchain.py" \
         --root "$ROOT" --output "$MANIFEST_DIR/verification.json"
-      log 'Toolchain installation PASS. G0 compilation and G1a runtime are intentionally not run.'
+      write_environment_file
+      log "Toolchain installation PASS. Next: source $TOOLCHAIN_ROOT/env.sh"
       ;;
   esac
 }

@@ -1,3 +1,8 @@
+> **Historical Dell runbook.** For a new machine use the [current installation guide](../README.md#11-máy-mới).
+> The dedicated mount commands below refer only to the original Dell configuration.
+> The regular installer creates /opt/p4-lab as a new directory and refuses existing paths.
+> Without --dell-mount, APT simulation writes to the checkout and needs no dedicated mount.
+
 # Experimental Ubuntu 26.04 P4 toolchain and G1a runbook
 
 > **Approval boundary:** the bootstrap procedure is deliberately separate from
@@ -40,7 +45,7 @@ runtime files are under mounted `/opt/p4-lab` (`/dev/sda3`, `ext4`):
   artifacts/
 ```
 
-The bootstrap rejects a target unless `/opt/p4-lab` is mounted read/write from
+In Dell mode the bootstrap rejects a target unless `/opt/p4-lab` is mounted read/write from
 `/dev/sda3` as `ext4` and has at least 30 GiB free; it also requires 5 GiB free
 on `/` for the reversible APT transaction. It sets `TMPDIR`, `TMP`, and `TEMP`
 to `/opt/p4-lab/tmp/p4-2025-jun-01` before source builds. It uses a dedicated
@@ -89,7 +94,7 @@ REPORT_DIR="$HOME/p4-lab-apt-simulation-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-simulate --report-dir "$REPORT_DIR"
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --apt-simulate --report-dir "$REPORT_DIR"
 ```
 
 ```bash
@@ -141,7 +146,7 @@ REPORT_DIR="$HOME/p4-lab-apt-investigation-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --report-dir "$REPORT_DIR"
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --apt-investigate-systemd --report-dir "$REPORT_DIR"
 ```
 
 ```bash
@@ -226,11 +231,11 @@ REPORT_DIR="$HOME/p4-lab-apt-remediation-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --probe-package libpcap0.8-dev --report-dir "$REPORT_DIR-pcap"
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --apt-investigate-systemd --probe-package libpcap0.8-dev --report-dir "$REPORT_DIR-pcap"
 ```
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --candidate revised-source-compatible --report-dir "$REPORT_DIR"
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --apt-investigate-systemd --candidate revised-source-compatible --report-dir "$REPORT_DIR"
 ```
 
 A transaction-specific APT `GO` requires a successful exact simulation, every
@@ -251,11 +256,11 @@ to that same control transaction. They are diagnostic evidence, never an
 alternative install request and never an authorization to change package state.
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --candidate revised-source-compatible --constraint-profile core-systemd --report-dir "$REPORT_DIR-core-systemd"
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --apt-investigate-systemd --candidate revised-source-compatible --constraint-profile core-systemd --report-dir "$REPORT_DIR-core-systemd"
 ```
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-investigate-systemd --candidate revised-source-compatible --constraint-profile all-protected --report-dir "$REPORT_DIR-all-protected"
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --apt-investigate-systemd --candidate revised-source-compatible --constraint-profile all-protected --report-dir "$REPORT_DIR-all-protected"
 ```
 
 `core-systemd` constrains the exact currently installed versions of `systemd`,
@@ -331,7 +336,7 @@ Only after the simulated transaction is accepted, execute the reviewed script
 with its explicit guard:
 
 ```bash
-bash tools/bootstrap_ubuntu_p4_toolchain.sh --bootstrap --approve-install
+bash tools/bootstrap_ubuntu_p4_toolchain.sh --dell-mount --bootstrap --approve-install
 ```
 
 The script checks Ubuntu 26.04, Python 3.14, the `/opt/p4-lab` mount, and the
