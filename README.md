@@ -230,107 +230,75 @@ Test dashboard `test_crc16_matches_live_g2_flows` đọc kết quả thực nghi
 1. Chỉ phát lưu lượng tới VIP `10.0.0.100:80` từ các namespace client Mininet (`c1`, `c2`, `c3`); **không** phát tải vào dashboard `:8090` hay dịch vụ LAN.
 2. Mọi kịch bản đều chạy qua **2 pha bắt buộc**: `--preflight-only` (kiểm tra đặc quyền, tạo và xóa namespace tạm, ghi biên nhận) rồi mới tới `--operator-approved-runtime` (dựng Mininet/BMv2, đo thật và dọn dẹp). Mỗi biên nhận chỉ dùng một lần. Runtime ghi dấu đã sử dụng trong `*-preflight-consumed`.
 3. **Chạy tuần tự từng kịch bản**; chỉ chuyển sang kịch bản kế tiếp khi kiểm tra cleanup in đủ `OK_PROCS_CLEAN` và `OK_LINKS_CLEAN`.
-4. Chạy từ thư mục gốc repo trong cùng shell đã nạp `source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh`.
+4. Để **chạy lab**, mở terminal ở thư mục gốc repo và nạp `source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh`. Sau mỗi bài, kiểm tra hai dòng OK ở trên và các cổng ở mục 2.3.
 
-Chạy khối Bash dưới đây **một lần trong cùng terminal** trước khi chọn testcase. Sau khi preflight đạt, `remember_run` ghi nhớ `run_id` của biên nhận. Lệnh `read_result` dưới từng bài dùng mã này để mở đúng `artifacts/<bài>-runtime/<run_id>/result.json`, kể cả khi có nhiều lượt cũ.
+**Để đọc kết quả**, mở terminal bất kỳ ở thư mục gốc repo và sao chép trọn khối **Đọc kết quả vừa chạy** của bài tương ứng, từ `python3` đến hết dòng `PY`. Chỉ cần Python 3. Không cần nạp toolchain, khai báo hàm, dùng sudo hay chạy lại bài.
 
-```bash
-# Hàm kiểm tra dọn sạch nhanh (chạy sau mỗi test case)
-check_clean() {
-  ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
-  ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
-}
+Mỗi khối lấy `run_id` từ biên nhận preflight của chính bài đó, rồi mở `artifacts/<bài>-runtime/<run_id>/result.json`. Kiểm tra đường dẫn và thời điểm in ra, nhất là khi vừa chạy lại preflight. Nếu lần thử mới dừng trước khi ghi tệp, biên nhận trước đó có thể vẫn còn. Nếu chỉ còn tệp kết quả, dùng `python3 -m json.tool` kèm đường dẫn sau dòng `Wrote …/result.json` của lượt đó. Nếu runtime báo `unstarted/result.json`, xem `error` trong tệp này.
 
-remember_run() {
-  local id
-  LAB_RESULT=
-  id=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' \
-    "artifacts/$1-preflight.json") || return 1
-  [[ $id =~ ^[0-9a-f]{32}$ ]] || return 1
-  LAB_RESULT="artifacts/$1-runtime/$id/result.json"
-  echo "Sẽ đọc $LAB_RESULT"
-}
-
-read_result() {
-  if [[ ${LAB_RESULT:-} != "artifacts/$1-runtime/"*/result.json || ! -r $LAB_RESULT ]]; then
-    echo "Chưa có kết quả đọc được cho lượt $1 này. Kiểm tra preflight và dòng Wrote của runtime." >&2
-    return 1
-  fi
-  python3 -I - "$LAB_RESULT" "$1" <<'PY'
-import json, sys
-from pathlib import Path
-
-path, case = Path(sys.argv[1]), sys.argv[2]
-d = json.loads(path.read_text())
-if d.get("run_id") != path.parent.name:
-    sys.exit("run_id không khớp với thư mục kết quả.")
-print(path)
-print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
-print("cleanup =", d.get("cleanup"))
-if d.get("error"):
-    print("error =", d["error"])
-cases = d.get("cases", {})
-if case in ("tc01", "tc1b", "tc1b-opt"):
-    c = cases.get("TC01" if case == "tc01" else "TC1b", {})
-    print("BMv2 =", (d.get("switch", {}).get("command") or [None])[0])
-    print("RPS mục tiêu | planned | http_sent | successful | lệch (điểm %) | p99 (ms) | status")
-    for s in c.get("stages", []):
-        keys = ("target_rps", "planned", "http_sent", "successful", "max_share_deviation_pp", "p99_ms", "status")
-        print(*(s.get(k) for k in keys), sep=" | ")
-        if s.get("reason"):
-            print("  reason =", s["reason"])
-    if "ablation_summary" in c:
-        print("Tổng hợp =", c["ablation_summary"])
-elif case == "tc02":
-    down, up = cases.get("G2-02", {}), cases.get("G2-03", {})
-    for phase, data, key in [("Hạ s2", down, "bucket_diff"), ("Phục hồi", up, "reintegration_diff")]:
-        diff = {k: len(v) for k, v in data.get(key, {}).items()}
-        print(phase, data.get("status"), diff, data.get("flows", {}).get("distribution"))
-    for record in down.get("captures", []):
-        print(Path(record["pcap"]).name, record.get("checksum_validated_packets"))
-    print("Bảo vệ TCP =", {k: v for k, v in up.get("protection", {}).items() if k != "registered_flows"})
-elif case == "tc03":
-    c = cases.get("TC03", {})
-    for k in ("baseline_health", "explicit_drop_actions", "matching_client_ingress_by_source_port",
-              "matching_backend_egress_packets", "vip_attempts"):
-        print(k, "=", c.get(k))
-elif case == "tc04":
-    c = cases.get("TC04", {})
-    for k in ("prerequisites_readback_entries", "s4_data", "s4_health_codes", "drained_sockets_before_switch",
-              "changed_buckets", "unchanged_buckets", "fresh_vip_flows_by_backend", "final_readback_entries"):
-        print(k, "=", c.get(k))
-    print("Bucket chuyển từ mỗi máy =", {k: len(v) for k, v in c.get("moved_by_owner", {}).items()})
-    print("NAT =", c.get("same_flow_nat_proof", {}).get("checks"))
-PY
-}
-```
-
-**Đọc `status` ở đầu kết quả trước.** `preflight status: PASS` chỉ cho phép bắt đầu chạy. Nếu thấy `BLOCKED`, thiếu tệp hoặc thiếu số liệu, xem lỗi trước khi kết luận. Mã thoát của `check_clean` không cho biết bài đã đạt hay chưa. Nếu `status = FAIL`, xem `error` và `cleanup` kể cả khi một pha đã đạt. Chỉ chuyển bài khi OVS báo `PASS`, mọi danh sách trong `cleanup` đều rỗng và `check_clean` in đủ hai dòng OK.
-
-Nếu đã đóng terminal, dùng `python3 -m json.tool` với đúng đường dẫn sau dòng `Wrote …/result.json` của runtime. Nếu dòng này trỏ tới `unstarted/result.json`, hãy đọc `error` để xử lý lỗi khởi động. Không dùng tệp từ một lượt cũ để thay thế.
+**Đọc `status` toàn bài trước.** Preflight đạt chỉ cho phép bắt đầu chạy. Khi gặp `FAIL` hoặc `BLOCKED`, xem `error` và `cleanup`. Thiếu kết quả thì chưa thể kết luận. Chỉ chuyển sang bài tiếp theo khi OVS báo `PASS`, các danh sách trong `cleanup` đều rỗng và đã kiểm tra tài nguyên lab theo mục 2.3.
 
 ### 3.2. `TC01` — Tải bậc thang `1.000 → 10.000 RPS` (Python harness + BMv2 gốc)
 
 ```bash
-LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-rps-ladder \
   --preflight artifacts/tc01-preflight.json \
   --artifact-dir artifacts/tc01-runtime \
   --preflight-only && \
-  remember_run tc01 && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-rps-ladder \
   --preflight artifacts/tc01-preflight.json \
   --artifact-dir artifacts/tc01-runtime \
   --operator-approved-runtime
-check_clean
+ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ```
 
 **Đọc kết quả vừa chạy**
 
 ```bash
-read_result tc01
+python3 -I - <<'PY'
+import json, re, sys
+from datetime import datetime
+from pathlib import Path
+
+root = Path("artifacts/tc01-runtime")
+try:
+    receipt = json.loads(Path("artifacts/tc01-preflight.json").read_text())
+    rid = receipt.get("run_id", "")
+    if receipt.get("status") != "PASS" or not re.fullmatch("[0-9a-f]{32}", rid):
+        sys.exit("Biên nhận preflight không hợp lệ.")
+    path = root / rid / "result.json"
+    d = json.loads(path.read_text()) if path.is_file() else {}
+    failed = root / "unstarted/result.json"
+    if failed.is_file():
+        err = json.loads(failed.read_text())
+        stamp = d.get("finished_at") or receipt["generated_at"]
+        if datetime.fromisoformat(err["finished_at"]) >= datetime.fromisoformat(stamp):
+            sys.exit(f"Lỗi khởi động tại {failed}: {err.get('error')}")
+    if not d:
+        sys.exit(f"Chưa có kết quả cho lượt này. Kiểm tra {path}")
+    if d.get("run_id") != rid:
+        sys.exit("run_id của kết quả không khớp biên nhận.")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    sys.exit(f"Không đọc được kết quả tc01. Kiểm tra preflight và runtime. {e}")
+
+print(path, "|", d.get("finished_at"))
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+c = cases.get("TC01", {})
+print("BMv2 =", (d.get("switch", {}).get("command") or [None])[0])
+print("RPS mục tiêu | planned | http_sent | successful | lệch (điểm %) | p99 (ms) | status")
+for s in c.get("stages", []):
+    keys = ("target_rps", "planned", "http_sent", "successful", "max_share_deviation_pp", "p99_ms", "status")
+    print(*(s.get(k) for k in keys), sep=" | ")
+    if s.get("reason"):
+        print("  reason =", s["reason"])
+PY
 ```
 
 Mỗi dòng là một nấc tải. So sánh hai cột `http_sent` và `successful` với **cùng một mẫu số** là `planned`.
@@ -351,25 +319,66 @@ Mỗi dòng là một nấc tải. So sánh hai cột `http_sent` và `successfu
 **Chế độ B trên máy mới** dùng BMv2 mặc định.
 
 ```bash
-LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-preflight.json \
   --artifact-dir artifacts/tc1b-runtime \
   --preflight-only && \
-  remember_run tc1b && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-preflight.json \
   --artifact-dir artifacts/tc1b-runtime \
   --operator-approved-runtime
-check_clean
+ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ```
 
 **Đọc kết quả vừa chạy ở chế độ B**
 
 ```bash
-read_result tc1b
+python3 -I - <<'PY'
+import json, re, sys
+from datetime import datetime
+from pathlib import Path
+
+root = Path("artifacts/tc1b-runtime")
+try:
+    receipt = json.loads(Path("artifacts/tc1b-preflight.json").read_text())
+    rid = receipt.get("run_id", "")
+    if receipt.get("status") != "PASS" or not re.fullmatch("[0-9a-f]{32}", rid):
+        sys.exit("Biên nhận preflight không hợp lệ.")
+    path = root / rid / "result.json"
+    d = json.loads(path.read_text()) if path.is_file() else {}
+    failed = root / "unstarted/result.json"
+    if failed.is_file():
+        err = json.loads(failed.read_text())
+        stamp = d.get("finished_at") or receipt["generated_at"]
+        if datetime.fromisoformat(err["finished_at"]) >= datetime.fromisoformat(stamp):
+            sys.exit(f"Lỗi khởi động tại {failed}: {err.get('error')}")
+    if not d:
+        sys.exit(f"Chưa có kết quả cho lượt này. Kiểm tra {path}")
+    if d.get("run_id") != rid:
+        sys.exit("run_id của kết quả không khớp biên nhận.")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    sys.exit(f"Không đọc được kết quả tc1b. Kiểm tra preflight và runtime. {e}")
+
+print(path, "|", d.get("finished_at"))
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+c = cases.get("TC1b", {})
+print("BMv2 =", (d.get("switch", {}).get("command") or [None])[0])
+print("RPS mục tiêu | planned | http_sent | successful | lệch (điểm %) | p99 (ms) | status")
+for s in c.get("stages", []):
+    keys = ("target_rps", "planned", "http_sent", "successful", "max_share_deviation_pp", "p99_ms", "status")
+    print(*(s.get(k) for k in keys), sep=" | ")
+    if s.get("reason"):
+        print("  reason =", s["reason"])
+if "ablation_summary" in c:
+    print("Tổng hợp =", c["ablation_summary"])
+PY
 ```
 
 Kiểm tra đường dẫn BMv2, số nấc đạt `passed_rungs` trên `total_rungs` và nấc cao nhất đạt `highest_passed_rps`. `peak_successful_rps` là tốc độ thành công cao nhất đo được, có thể xuất hiện ở một nấc chưa đạt.
@@ -386,7 +395,6 @@ Kiểm tra đường dẫn BMv2, số nấc đạt `passed_rungs` trên `total_r
 - **Chế độ A — Tối ưu `bmv2-opt` (yêu cầu `/opt/p4-lab/toolchains/bmv2-opt/bin/simple_switch_grpc`):**
 
 ```bash
-LAB_RESULT=
 OPT_PATH="/opt/p4-lab/toolchains/bmv2-opt/bin:$PATH"
 OPT_LD="/opt/p4-lab/toolchains/bmv2-opt/lib:$LD_LIBRARY_PATH"
 sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
@@ -394,19 +402,61 @@ sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
   --preflight artifacts/tc1b-opt-preflight.json \
   --artifact-dir artifacts/tc1b-opt-runtime \
   --preflight-only && \
-  remember_run tc1b-opt && \
 sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-opt-preflight.json \
   --artifact-dir artifacts/tc1b-opt-runtime \
   --operator-approved-runtime
-check_clean
+ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ```
 
 **Đọc kết quả vừa chạy ở chế độ A**
 
 ```bash
-read_result tc1b-opt
+python3 -I - <<'PY'
+import json, re, sys
+from datetime import datetime
+from pathlib import Path
+
+root = Path("artifacts/tc1b-opt-runtime")
+try:
+    receipt = json.loads(Path("artifacts/tc1b-opt-preflight.json").read_text())
+    rid = receipt.get("run_id", "")
+    if receipt.get("status") != "PASS" or not re.fullmatch("[0-9a-f]{32}", rid):
+        sys.exit("Biên nhận preflight không hợp lệ.")
+    path = root / rid / "result.json"
+    d = json.loads(path.read_text()) if path.is_file() else {}
+    failed = root / "unstarted/result.json"
+    if failed.is_file():
+        err = json.loads(failed.read_text())
+        stamp = d.get("finished_at") or receipt["generated_at"]
+        if datetime.fromisoformat(err["finished_at"]) >= datetime.fromisoformat(stamp):
+            sys.exit(f"Lỗi khởi động tại {failed}: {err.get('error')}")
+    if not d:
+        sys.exit(f"Chưa có kết quả cho lượt này. Kiểm tra {path}")
+    if d.get("run_id") != rid:
+        sys.exit("run_id của kết quả không khớp biên nhận.")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    sys.exit(f"Không đọc được kết quả tc1b-opt. Kiểm tra preflight và runtime. {e}")
+
+print(path, "|", d.get("finished_at"))
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+c = cases.get("TC1b", {})
+print("BMv2 =", (d.get("switch", {}).get("command") or [None])[0])
+print("RPS mục tiêu | planned | http_sent | successful | lệch (điểm %) | p99 (ms) | status")
+for s in c.get("stages", []):
+    keys = ("target_rps", "planned", "http_sent", "successful", "max_share_deviation_pp", "p99_ms", "status")
+    print(*(s.get(k) for k in keys), sep=" | ")
+    if s.get("reason"):
+        print("  reason =", s["reason"])
+if "ablation_summary" in c:
+    print("Tổng hợp =", c["ablation_summary"])
+PY
 ```
 
 Kiểm tra lệnh BMv2 có đường dẫn `bmv2-opt/bin/simple_switch_grpc` rồi áp dụng tiêu chí ở chế độ B. Khi so sánh hai chế độ, đối chiếu các nấc cùng `target_rps` vì tổng số nấc có thể khác nhau.
@@ -418,7 +468,6 @@ Kiểm tra lệnh BMv2 có đường dẫn `bmv2-opt/bin/simple_switch_grpc` r�
 ### 3.4. `TC02` — Hạ `s2` và phục hồi có bảo vệ 2 kết nối TCP mẫu (`flow_pin`)
 
 ```bash
-LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --protect-failback \
   --p4info build/case2-recovery.p4info.txt \
@@ -427,7 +476,6 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   --preflight artifacts/tc02-preflight.json \
   --artifact-dir artifacts/tc02-runtime \
   --preflight-only && \
-  remember_run tc02 && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --protect-failback \
   --p4info build/case2-recovery.p4info.txt \
@@ -436,13 +484,53 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   --preflight artifacts/tc02-preflight.json \
   --artifact-dir artifacts/tc02-runtime \
   --operator-approved-runtime
-check_clean
+ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ```
 
 **Đọc kết quả vừa chạy**
 
 ```bash
-read_result tc02
+python3 -I - <<'PY'
+import json, re, sys
+from datetime import datetime
+from pathlib import Path
+
+root = Path("artifacts/tc02-runtime")
+try:
+    receipt = json.loads(Path("artifacts/tc02-preflight.json").read_text())
+    rid = receipt.get("run_id", "")
+    if receipt.get("status") != "PASS" or not re.fullmatch("[0-9a-f]{32}", rid):
+        sys.exit("Biên nhận preflight không hợp lệ.")
+    path = root / rid / "result.json"
+    d = json.loads(path.read_text()) if path.is_file() else {}
+    failed = root / "unstarted/result.json"
+    if failed.is_file():
+        err = json.loads(failed.read_text())
+        stamp = d.get("finished_at") or receipt["generated_at"]
+        if datetime.fromisoformat(err["finished_at"]) >= datetime.fromisoformat(stamp):
+            sys.exit(f"Lỗi khởi động tại {failed}: {err.get('error')}")
+    if not d:
+        sys.exit(f"Chưa có kết quả cho lượt này. Kiểm tra {path}")
+    if d.get("run_id") != rid:
+        sys.exit("run_id của kết quả không khớp biên nhận.")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    sys.exit(f"Không đọc được kết quả tc02. Kiểm tra preflight và runtime. {e}")
+
+print(path, "|", d.get("finished_at"))
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+down, up = cases.get("G2-02", {}), cases.get("G2-03", {})
+for phase, data, key in [("Hạ s2", down, "bucket_diff"), ("Phục hồi", up, "reintegration_diff")]:
+    diff = {k: len(v) for k, v in data.get(key, {}).items()}
+    print(phase, data.get("status"), diff, data.get("flows", {}).get("distribution"))
+for record in down.get("captures", []):
+    print(Path(record["pcap"]).name, record.get("checksum_validated_packets"))
+print("Bảo vệ TCP =", {k: v for k, v in up.get("protection", {}).items() if k != "registered_flows"})
+PY
 ```
 
 - **PASS** khi `status` toàn bài và cả hai pha đều `PASS`. Lúc hạ `s2`, đúng 64 bucket của nó đổi đích, 128 bucket còn lại giữ nguyên. Luồng mới chỉ tới `s1` và `s3`, không có lưu lượng thử tới cổng dịch vụ `s2` trên `lb-eth6`.
@@ -452,25 +540,60 @@ read_result tc02
 ### 3.5. `TC03` — Hạ toàn bộ 3 backend (`fail-closed` + PCAP 4 cổng)
 
 ```bash
-LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-tc03 \
   --preflight artifacts/tc03-preflight.json \
   --artifact-dir artifacts/tc03-runtime \
   --preflight-only && \
-  remember_run tc03 && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-tc03 \
   --preflight artifacts/tc03-preflight.json \
   --artifact-dir artifacts/tc03-runtime \
   --operator-approved-runtime
-check_clean
+ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ```
 
 **Đọc kết quả vừa chạy**
 
 ```bash
-read_result tc03
+python3 -I - <<'PY'
+import json, re, sys
+from datetime import datetime
+from pathlib import Path
+
+root = Path("artifacts/tc03-runtime")
+try:
+    receipt = json.loads(Path("artifacts/tc03-preflight.json").read_text())
+    rid = receipt.get("run_id", "")
+    if receipt.get("status") != "PASS" or not re.fullmatch("[0-9a-f]{32}", rid):
+        sys.exit("Biên nhận preflight không hợp lệ.")
+    path = root / rid / "result.json"
+    d = json.loads(path.read_text()) if path.is_file() else {}
+    failed = root / "unstarted/result.json"
+    if failed.is_file():
+        err = json.loads(failed.read_text())
+        stamp = d.get("finished_at") or receipt["generated_at"]
+        if datetime.fromisoformat(err["finished_at"]) >= datetime.fromisoformat(stamp):
+            sys.exit(f"Lỗi khởi động tại {failed}: {err.get('error')}")
+    if not d:
+        sys.exit(f"Chưa có kết quả cho lượt này. Kiểm tra {path}")
+    if d.get("run_id") != rid:
+        sys.exit("run_id của kết quả không khớp biên nhận.")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    sys.exit(f"Không đọc được kết quả tc03. Kiểm tra preflight và runtime. {e}")
+
+print(path, "|", d.get("finished_at"))
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+c = cases.get("TC03", {})
+for k in ("baseline_health", "explicit_drop_actions", "matching_client_ingress_by_source_port",
+          "matching_backend_egress_packets", "vip_attempts"):
+    print(k, "=", c.get(k))
+PY
 ```
 
 - **PASS** khi `status = PASS`, có đủ 192 luật `drop_default` và bắt được lưu lượng vào từ cả ba cổng nguồn thử. `matching_backend_egress_packets` phải bằng 0 cho từng máy `s1`, `s2`, `s3`. Cả ba phần tử `vip_attempts` phải hết thời gian chờ với `curl_exit = 28`, không nhận phản hồi HTTP.
@@ -481,39 +604,75 @@ read_result tc03
 Dùng TC04 làm lần chạy thử nội bộ trước khi đo tải. Đây là toàn bộ TC04. Cần root với `CAP_NET_ADMIN` và trạng thái OVS đọc được. Chạy từng khối, kiểm tra `TC04 preflight status: PASS` và xem biên nhận trước khi cho phép runtime. Đọc `artifacts/tc04-runtime/<run_id>/result.json` của lần vừa chạy và kiểm tra cleanup ở 2.3.
 
 ```bash
-LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc04_runtime_acceptance.py \
   --preflight artifacts/tc04-preflight.json \
   --artifact-dir artifacts/tc04-runtime \
   --preflight-only && \
-  remember_run tc04 && \
   cat artifacts/tc04-preflight.json
 ```
 
 ```bash
-[[ ${LAB_RESULT:-} == artifacts/tc04-runtime/*/result.json ]] && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc04_runtime_acceptance.py \
   --preflight artifacts/tc04-preflight.json \
   --artifact-dir artifacts/tc04-runtime \
   --operator-approved-runtime
-check_clean
+ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
+ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 ```
 
 **Đọc kết quả vừa chạy**
 
 ```bash
-read_result tc04
+python3 -I - <<'PY'
+import json, re, sys
+from datetime import datetime
+from pathlib import Path
+
+root = Path("artifacts/tc04-runtime")
+try:
+    receipt = json.loads(Path("artifacts/tc04-preflight.json").read_text())
+    rid = receipt.get("run_id", "")
+    if receipt.get("status") != "PASS" or not re.fullmatch("[0-9a-f]{32}", rid):
+        sys.exit("Biên nhận preflight không hợp lệ.")
+    path = root / rid / "result.json"
+    d = json.loads(path.read_text()) if path.is_file() else {}
+    failed = root / "unstarted/result.json"
+    if failed.is_file():
+        err = json.loads(failed.read_text())
+        stamp = d.get("finished_at") or receipt["generated_at"]
+        if datetime.fromisoformat(err["finished_at"]) >= datetime.fromisoformat(stamp):
+            sys.exit(f"Lỗi khởi động tại {failed}: {err.get('error')}")
+    if not d:
+        sys.exit(f"Chưa có kết quả cho lượt này. Kiểm tra {path}")
+    if d.get("run_id") != rid:
+        sys.exit("run_id của kết quả không khớp biên nhận.")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    sys.exit(f"Không đọc được kết quả tc04. Kiểm tra preflight và runtime. {e}")
+
+print(path, "|", d.get("finished_at"))
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+c = cases.get("TC04", {})
+for k in ("prerequisites_readback_entries", "s4_data", "s4_health_codes", "drained_sockets_before_switch",
+          "changed_buckets", "unchanged_buckets", "fresh_vip_flows_by_backend", "final_readback_entries"):
+    print(k, "=", c.get(k))
+print("Bucket chuyển từ mỗi máy =", {k: len(v) for k, v in c.get("moved_by_owner", {}).items()})
+print("NAT =", c.get("same_flow_nat_proof", {}).get("checks"))
+PY
 ```
 
 - **PASS** khi `status = PASS`, bảng có 208 mục trước khi chuyển và khi đọc lại cuối bài, `s4_health_codes = [200, 200, 200]` và dịch vụ `s4_data` trả HTTP 200 từ `s4`. Trường `drained_sockets_before_switch = {}` nghĩa là không còn kết nối cũ khi chuyển.
 - Kiểm tra 48 bucket chuyển sang `s4` (16 từ mỗi máy cũ), 144 giữ nguyên. `fresh_vip_flows_by_backend` phải có ít nhất một luồng tới `s4`. Cả bốn giá trị **NAT** của cùng một luồng phải là `True`.
 - **FAIL** nếu thêm `s4` sai phân bổ, chưa rút hết kết nối cũ, không có luồng mới tới `s4`, bảng đọc lại sai hoặc thiếu bằng chứng NAT hai chiều. Không bắt buộc `s4` nhận đúng số luồng như lần đo cũ ở mục 5.
 
-### 3.7. Đọc nhanh kết quả `result.json`
+### 3.7. Đọc thử `result.json` bằng dữ liệu có sẵn
 
-Để xem lượt vừa chạy, dùng `read_result` ở ngay dưới testcase. **Ví dụ dưới đây đọc bằng chứng TC01 đã lưu trong repo** để đối chiếu các trường chung của một lượt chạy đầy đủ. Có thể dùng ví dụ này khi chưa cài toolchain.
+Để xem kết quả trên máy của bạn, chạy khối Python ngay dưới testcase tương ứng. **Ví dụ dưới đây đọc bằng chứng TC01 đã lưu trong repo** để đối chiếu các trường chung của một lượt chạy đầy đủ. Có thể dùng ví dụ này khi chưa cài toolchain.
 
 ```bash
 python3 -c '
