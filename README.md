@@ -45,8 +45,35 @@ Chạy các lệnh tiếp theo từ thư mục gốc repo bằng tài khoản th
 | --- | --- |
 | Open vSwitch (OVS) | Lab cần đọc được trạng thái OVS trước khi tạo topology. Bộ cài không thay đổi cấu hình OVS. |
 | Mininet và tcpdump | Bootstrap cài khi được duyệt. Mininet dùng network namespace và cần `CAP_NET_ADMIN` khi chạy thực nghiệm. |
-| P4Runtime, PI, BMv2 và p4c | Bootstrap lấy `p4runtime_lib` từ tutorials, dựng PI, BMv2 và p4c theo các phiên bản trong [lock](config/p4-toolchain.lock.yaml). |
+| P4Runtime, PI, BMv2 và p4c | Bootstrap dùng Git của Ubuntu 26.04 (hỗ trợ `git clone --revision`) để tải từng commit trong [lock](config/p4-toolchain.lock.yaml), lấy `p4runtime_lib` từ tutorials rồi dựng PI, BMv2 và p4c. |
 | Thư viện Python của lab | Bootstrap tạo venv riêng theo [requirements-p4-toolchain.txt](requirements-p4-toolchain.txt) gồm `PyYAML==6.0.3`, `requests==2.32.5`, `grpcio==1.85.1`, `protobuf==6.33.6` và `scapy==2.8.0`. |
+
+#### Kiểm tra Open vSwitch trước khi cài toolchain
+
+Trên máy lab mới, cập nhật chỉ mục APT để tìm được Mininet và các công cụ biên dịch, kể cả khi đã có OVS. Dừng nếu kho gói không phản hồi.
+
+```bash
+sudo apt-get update
+command -v ovs-vsctl
+```
+
+Nếu đã có đường dẫn, chuyển đến bước kiểm tra dịch vụ bên dưới. Nếu thiếu, chuẩn bị riêng Open vSwitch trên máy lab. Bootstrap bảo vệ OVS nên sẽ dừng nếu giao dịch cài Mininet kéo theo thay đổi OVS.
+
+```bash
+apt-get -s --no-remove install openvswitch-switch
+```
+
+Xem danh sách thay đổi và chỉ chạy lệnh sau nếu đồng ý cài và khởi động OVS trên máy lab. Dừng nếu APT báo xung đột hoặc đề nghị gỡ gói.
+
+```bash
+sudo apt-get --no-remove install openvswitch-switch
+```
+
+Kiểm tra dịch vụ trước khi tiếp tục. Lệnh phải trả về cấu hình OVS, kể cả khi chưa có bridge. Nếu gặp lỗi, xem `systemctl status openvswitch-switch`. Không cần tạo hay xóa bridge.
+
+```bash
+sudo ovs-vsctl --timeout=5 show
+```
 
 #### Kiểm tra và cài toolchain
 
@@ -54,7 +81,6 @@ Cần 35 GiB trống nếu `/` và `/opt` chung hệ thống tệp, hoặc 5 GiB
 
 ```bash
 bash tools/bootstrap_ubuntu_p4_toolchain.sh --check-host
-sudo ovs-vsctl --timeout=5 show
 bash tools/bootstrap_ubuntu_p4_toolchain.sh --apt-simulate
 cat artifacts/apt-review/apt-simulate-summary.txt
 ```
@@ -202,9 +228,11 @@ Test dashboard `test_crc16_matches_live_g2_flows` đọc kết quả thực nghi
 ### 3.1. Quy tắc an toàn bắt buộc
 
 1. Chỉ phát lưu lượng tới VIP `10.0.0.100:80` từ các namespace client Mininet (`c1`, `c2`, `c3`); **không** phát tải vào dashboard `:8090` hay dịch vụ LAN.
-2. Mọi kịch bản đều chạy qua **2 pha bắt buộc**: `--preflight-only` (kiểm tra đặc quyền, tạo và xóa namespace tạm, ghi biên nhận) rồi mới tới `--operator-approved-runtime` (dựng Mininet/BMv2, đo thật và dọn dẹp). Biên nhận preflight sẽ tự chuyển vào `*-preflight-consumed` sau khi dùng.
+2. Mọi kịch bản đều chạy qua **2 pha bắt buộc**: `--preflight-only` (kiểm tra đặc quyền, tạo và xóa namespace tạm, ghi biên nhận) rồi mới tới `--operator-approved-runtime` (dựng Mininet/BMv2, đo thật và dọn dẹp). Mỗi biên nhận chỉ dùng một lần. Runtime ghi dấu đã sử dụng trong `*-preflight-consumed`.
 3. **Chạy tuần tự từng kịch bản**; chỉ chuyển sang kịch bản kế tiếp khi kiểm tra cleanup in đủ `OK_PROCS_CLEAN` và `OK_LINKS_CLEAN`.
 4. Chạy từ thư mục gốc repo trong cùng shell đã nạp `source /opt/p4-lab/toolchains/p4-2025-jun-01/env.sh`.
+
+Chạy khối Bash dưới đây **một lần trong cùng terminal** trước khi chọn testcase. Sau khi preflight đạt, `remember_run` ghi nhớ `run_id` của biên nhận. Lệnh `read_result` dưới từng bài dùng mã này để mở đúng `artifacts/<bài>-runtime/<run_id>/result.json`, kể cả khi có nhiều lượt cũ.
 
 ```bash
 # Hàm kiểm tra dọn sạch nhanh (chạy sau mỗi test case)
@@ -212,17 +240,85 @@ check_clean() {
   ps -ef | grep -E 'simple_switch_grpc|mininet|tcpdump|tc1b-fast' | grep -v grep || echo "OK_PROCS_CLEAN"
   ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_LINKS_CLEAN"
 }
+
+remember_run() {
+  local id
+  LAB_RESULT=
+  id=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' \
+    "artifacts/$1-preflight.json") || return 1
+  [[ $id =~ ^[0-9a-f]{32}$ ]] || return 1
+  LAB_RESULT="artifacts/$1-runtime/$id/result.json"
+  echo "Sẽ đọc $LAB_RESULT"
+}
+
+read_result() {
+  if [[ ${LAB_RESULT:-} != "artifacts/$1-runtime/"*/result.json || ! -r $LAB_RESULT ]]; then
+    echo "Chưa có kết quả đọc được cho lượt $1 này. Kiểm tra preflight và dòng Wrote của runtime." >&2
+    return 1
+  fi
+  python3 -I - "$LAB_RESULT" "$1" <<'PY'
+import json, sys
+from pathlib import Path
+
+path, case = Path(sys.argv[1]), sys.argv[2]
+d = json.loads(path.read_text())
+if d.get("run_id") != path.parent.name:
+    sys.exit("run_id không khớp với thư mục kết quả.")
+print(path)
+print("status =", d.get("status"), "| OVS =", d.get("protected_ovs_comparison", {}).get("status"))
+print("cleanup =", d.get("cleanup"))
+if d.get("error"):
+    print("error =", d["error"])
+cases = d.get("cases", {})
+if case in ("tc01", "tc1b", "tc1b-opt"):
+    c = cases.get("TC01" if case == "tc01" else "TC1b", {})
+    print("BMv2 =", (d.get("switch", {}).get("command") or [None])[0])
+    print("RPS mục tiêu | planned | http_sent | successful | lệch (điểm %) | p99 (ms) | status")
+    for s in c.get("stages", []):
+        keys = ("target_rps", "planned", "http_sent", "successful", "max_share_deviation_pp", "p99_ms", "status")
+        print(*(s.get(k) for k in keys), sep=" | ")
+        if s.get("reason"):
+            print("  reason =", s["reason"])
+    if "ablation_summary" in c:
+        print("Tổng hợp =", c["ablation_summary"])
+elif case == "tc02":
+    down, up = cases.get("G2-02", {}), cases.get("G2-03", {})
+    for phase, data, key in [("Hạ s2", down, "bucket_diff"), ("Phục hồi", up, "reintegration_diff")]:
+        diff = {k: len(v) for k, v in data.get(key, {}).items()}
+        print(phase, data.get("status"), diff, data.get("flows", {}).get("distribution"))
+    for record in down.get("captures", []):
+        print(Path(record["pcap"]).name, record.get("checksum_validated_packets"))
+    print("Bảo vệ TCP =", {k: v for k, v in up.get("protection", {}).items() if k != "registered_flows"})
+elif case == "tc03":
+    c = cases.get("TC03", {})
+    for k in ("baseline_health", "explicit_drop_actions", "matching_client_ingress_by_source_port",
+              "matching_backend_egress_packets", "vip_attempts"):
+        print(k, "=", c.get(k))
+elif case == "tc04":
+    c = cases.get("TC04", {})
+    for k in ("prerequisites_readback_entries", "s4_data", "s4_health_codes", "drained_sockets_before_switch",
+              "changed_buckets", "unchanged_buckets", "fresh_vip_flows_by_backend", "final_readback_entries"):
+        print(k, "=", c.get(k))
+    print("Bucket chuyển từ mỗi máy =", {k: len(v) for k, v in c.get("moved_by_owner", {}).items()})
+    print("NAT =", c.get("same_flow_nat_proof", {}).get("checks"))
+PY
+}
 ```
+
+**Đọc `status` ở đầu kết quả trước.** `preflight status: PASS` chỉ cho phép bắt đầu chạy. Nếu thấy `BLOCKED`, thiếu tệp hoặc thiếu số liệu, xem lỗi trước khi kết luận. Mã thoát của `check_clean` không cho biết bài đã đạt hay chưa. Nếu `status = FAIL`, xem `error` và `cleanup` kể cả khi một pha đã đạt. Chỉ chuyển bài khi OVS báo `PASS`, mọi danh sách trong `cleanup` đều rỗng và `check_clean` in đủ hai dòng OK.
+
+Nếu đã đóng terminal, dùng `python3 -m json.tool` với đúng đường dẫn sau dòng `Wrote …/result.json` của runtime. Nếu dòng này trỏ tới `unstarted/result.json`, hãy đọc `error` để xử lý lỗi khởi động. Không dùng tệp từ một lượt cũ để thay thế.
 
 ### 3.2. `TC01` — Tải bậc thang `1.000 → 10.000 RPS` (Python harness + BMv2 gốc)
 
 ```bash
-sudo -v
+LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-rps-ladder \
   --preflight artifacts/tc01-preflight.json \
   --artifact-dir artifacts/tc01-runtime \
   --preflight-only && \
+  remember_run tc01 && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-rps-ladder \
   --preflight artifacts/tc01-preflight.json \
@@ -231,19 +327,37 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
 check_clean
 ```
 
-- Kỳ vọng trên CPU 2 lõi (`i5-6200U`): `NOT_ALL_STAGES_PASS` (`0/10` nấc `NOT_REACHED`, đỉnh HTTP 200 `~326 RPS`, lệch tải `≤ 4,32 pp`).
+**Đọc kết quả vừa chạy**
+
+```bash
+read_result tc01
+```
+
+Mỗi dòng là một nấc tải. So sánh hai cột `http_sent` và `successful` với **cùng một mẫu số** là `planned`.
+
+| Trạng thái nấc | Cách đọc |
+| --- | --- |
+| `BLOCKED` | Không đo xong nấc này. Đọc dòng `reason` ngay bên dưới. |
+| `NOT_REACHED` | Đã gửi dưới 98% kế hoạch. Chưa tạo đủ tải để kết luận hệ thống chịu được nấc này. |
+| `PASS` | Đã gửi ít nhất 98%, thành công ít nhất 99,9% kế hoạch và tỷ lệ tải của mỗi backend lệch tối đa 10 điểm phần trăm so với 1/3. |
+| `FAIL` | Đã gửi đủ 98% nhưng thiếu phản hồi thành công hoặc lệch tải quá ngưỡng. |
+
+**Toàn bài** chỉ `PASS` khi cả 10 nấc đều đạt và kiểm tra cuối đạt. `NOT_ALL_STAGES_PASS` nghĩa là ít nhất một nấc chưa đạt. Xem cột cuối để phân biệt `FAIL` với `NOT_REACHED`.
+
+**Tham khảo lần đo cũ** trên CPU 2 lõi (`i5-6200U`): `NOT_ALL_STAGES_PASS` (`0/10` nấc đạt, đỉnh HTTP 200 `~326 RPS`, lệch tải `≤ 4,32 pp`).
 
 ### 3.3. `TC01b` — Cô lập nút cổ chai (`C epoll`, cùng `build/load_balancer.json`)
 
 **Chế độ B trên máy mới** dùng BMv2 mặc định.
 
 ```bash
-sudo -v
+LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-preflight.json \
   --artifact-dir artifacts/tc1b-runtime \
   --preflight-only && \
+  remember_run tc1b && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-preflight.json \
@@ -251,6 +365,20 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   --operator-approved-runtime
 check_clean
 ```
+
+**Đọc kết quả vừa chạy ở chế độ B**
+
+```bash
+read_result tc1b
+```
+
+Kiểm tra đường dẫn BMv2, số nấc đạt `passed_rungs` trên `total_rungs` và nấc cao nhất đạt `highest_passed_rps`. `peak_successful_rps` là tốc độ thành công cao nhất đo được, có thể xuất hiện ở một nấc chưa đạt.
+
+**Tiêu chí cho cả hai chế độ** dùng cùng quy tắc từng nấc với TC01. Nếu gửi dưới 98% kế hoạch, nấc đó là `NOT_REACHED`. Nếu nấc bị `BLOCKED`, xem `reason`. Khi gửi đủ, phải thành công ít nhất 99,9% kế hoạch và lệch tải tối đa 10 điểm phần trăm mới đạt.
+
+- **`PASS`** khi mọi nấc đều đạt và kiểm tra cuối đạt.
+- **`PARTIAL_PASS_SATURATION_PROVEN`** khi chỉ một phần số nấc đạt. Chương trình có thể trả mã thoát 0 trong trường hợp này.
+- **`NOT_ALL_STAGES_PASS`** khi không có nấc nào đạt. Nếu thấy **`FAIL`** ở cấp toàn bài, kiểm tra lỗi runtime và dọn dẹp.
 
 <details>
 <summary>Chế độ A trên Dell có BMv2 tối ưu</summary>
@@ -258,14 +386,15 @@ check_clean
 - **Chế độ A — Tối ưu `bmv2-opt` (yêu cầu `/opt/p4-lab/toolchains/bmv2-opt/bin/simple_switch_grpc`):**
 
 ```bash
+LAB_RESULT=
 OPT_PATH="/opt/p4-lab/toolchains/bmv2-opt/bin:$PATH"
 OPT_LD="/opt/p4-lab/toolchains/bmv2-opt/lib:$LD_LIBRARY_PATH"
-sudo -v
 sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-opt-preflight.json \
   --artifact-dir artifacts/tc1b-opt-runtime \
   --preflight-only && \
+  remember_run tc1b-opt && \
 sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
   --preflight artifacts/tc1b-opt-preflight.json \
@@ -274,14 +403,22 @@ sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
 check_clean
 ```
 
+**Đọc kết quả vừa chạy ở chế độ A**
+
+```bash
+read_result tc1b-opt
+```
+
+Kiểm tra lệnh BMv2 có đường dẫn `bmv2-opt/bin/simple_switch_grpc` rồi áp dụng tiêu chí ở chế độ B. Khi so sánh hai chế độ, đối chiếu các nấc cùng `target_rps` vì tổng số nấc có thể khác nhau.
+
 </details>
 
-- Kỳ vọng trên CPU 2 lõi: `PARTIAL_PASS_SATURATION_PROVEN` — bản `bmv2-opt` đạt **`PASS` `8/16` nấc (`200 → 2.000 RPS`, đỉnh `2.942,67 RPS`, `0` `ListenDrops`)**; bản BMv2 gốc đạt `PASS` `2/14` nấc (`200`, `400 RPS`).
+**Tham khảo lần đo cũ** trên CPU 2 lõi: `PARTIAL_PASS_SATURATION_PROVEN` — bản `bmv2-opt` đạt **`PASS` `8/16` nấc (`200 → 2.000 RPS`, đỉnh `2.942,67 RPS`, `0` `ListenDrops`)**; bản BMv2 gốc đạt `PASS` `2/14` nấc (`200`, `400 RPS`).
 
 ### 3.4. `TC02` — Hạ `s2` và phục hồi có bảo vệ 2 kết nối TCP mẫu (`flow_pin`)
 
 ```bash
-sudo -v
+LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --protect-failback \
   --p4info build/case2-recovery.p4info.txt \
@@ -290,6 +427,7 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   --preflight artifacts/tc02-preflight.json \
   --artifact-dir artifacts/tc02-runtime \
   --preflight-only && \
+  remember_run tc02 && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --protect-failback \
   --p4info build/case2-recovery.p4info.txt \
@@ -301,17 +439,26 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
 check_clean
 ```
 
-- Kỳ vọng: **`PASS`** — failover đổi `64`/giữ `128` bucket (`0` gói về `lb-eth6`); phục hồi giữ `6/6` HTTP 200 trên 2 socket mẫu (`0` reconnect, `0` `TCP_INFO` retrans phía client), luồng mới quay lại được `s2`.
+**Đọc kết quả vừa chạy**
+
+```bash
+read_result tc02
+```
+
+- **PASS** khi `status` toàn bài và cả hai pha đều `PASS`. Lúc hạ `s2`, đúng 64 bucket của nó đổi đích, 128 bucket còn lại giữ nguyên. Luồng mới chỉ tới `s1` và `s3`, không có lưu lượng thử tới cổng dịch vụ `s2` trên `lb-eth6`.
+- Khi phục hồi, 64 bucket cũ trở về `s2` và có luồng mới tới `s2`. Trong **Bảo vệ TCP**, kiểm tra `connections_held = 2`, `requests_ok = 6`, còn `request_failures`, `socket_reconnects` và `client_tcp_retransmissions` đều bằng 0.
+- **FAIL** nếu đổi nhầm bucket, luồng thử vẫn tới `s2` lúc hạ, `s2` không nhận lại luồng mới hoặc một trong hai kết nối mẫu mất bảo vệ. `G2-04` có thể là `DEFERRED` vì bài hạ toàn bộ backend chạy riêng ở TC03.
 
 ### 3.5. `TC03` — Hạ toàn bộ 3 backend (`fail-closed` + PCAP 4 cổng)
 
 ```bash
-sudo -v
+LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-tc03 \
   --preflight artifacts/tc03-preflight.json \
   --artifact-dir artifacts/tc03-runtime \
   --preflight-only && \
+  remember_run tc03 && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_g2_runtime_acceptance.py --exercise-tc03 \
   --preflight artifacts/tc03-preflight.json \
@@ -320,23 +467,32 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
 check_clean
 ```
 
-- Kỳ vọng: **`PASS`** — `192/192` luật `drop_default`, PCAP `3` gói vào `lb-eth1`, `0/0/0` gói ra `lb-eth5/6/7`, `0` HTTP 200 (`3/3` timeout `curl exit 28`). Luôn truyền `--exercise-tc03` (không dùng cờ cũ `--exercise-all-down`).
+**Đọc kết quả vừa chạy**
+
+```bash
+read_result tc03
+```
+
+- **PASS** khi `status = PASS`, có đủ 192 luật `drop_default` và bắt được lưu lượng vào từ cả ba cổng nguồn thử. `matching_backend_egress_packets` phải bằng 0 cho từng máy `s1`, `s2`, `s3`. Cả ba phần tử `vip_attempts` phải hết thời gian chờ với `curl_exit = 28`, không nhận phản hồi HTTP.
+- **FAIL** nếu thiếu luật chặn, thiếu bằng chứng gói vào, có gói thử thoát tới backend hoặc VIP trả lời. **Timeout là kết quả mong muốn** ở bài này, nhưng chỉ timeout thì chưa đủ chứng minh switch đã chặn gói.
 
 ### 3.6. `TC04` — Mở rộng ngang thêm máy chủ `s4` (topology 8 cổng)
 
 Dùng TC04 làm lần chạy thử nội bộ trước khi đo tải. Đây là toàn bộ TC04. Cần root với `CAP_NET_ADMIN` và trạng thái OVS đọc được. Chạy từng khối, kiểm tra `TC04 preflight status: PASS` và xem biên nhận trước khi cho phép runtime. Đọc `artifacts/tc04-runtime/<run_id>/result.json` của lần vừa chạy và kiểm tra cleanup ở 2.3.
 
 ```bash
-sudo -v
+LAB_RESULT=
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc04_runtime_acceptance.py \
   --preflight artifacts/tc04-preflight.json \
   --artifact-dir artifacts/tc04-runtime \
-  --preflight-only
-cat artifacts/tc04-preflight.json
+  --preflight-only && \
+  remember_run tc04 && \
+  cat artifacts/tc04-preflight.json
 ```
 
 ```bash
+[[ ${LAB_RESULT:-} == artifacts/tc04-runtime/*/result.json ]] && \
 sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
   tools/run_tc04_runtime_acceptance.py \
   --preflight artifacts/tc04-preflight.json \
@@ -345,11 +501,19 @@ sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
 check_clean
 ```
 
-- Kỳ vọng: **`PASS`** — nạp `208` mục tiên quyết + health `3/3` + drain `0` socket cũ; đổi đúng `48`/giữ `144` bucket (`48×4`); `s4` nhận luồng mới qua VIP và NAT 2 chiều đạt `4/4` qua PCAP `lb-eth1`/`lb-eth8`.
+**Đọc kết quả vừa chạy**
+
+```bash
+read_result tc04
+```
+
+- **PASS** khi `status = PASS`, bảng có 208 mục trước khi chuyển và khi đọc lại cuối bài, `s4_health_codes = [200, 200, 200]` và dịch vụ `s4_data` trả HTTP 200 từ `s4`. Trường `drained_sockets_before_switch = {}` nghĩa là không còn kết nối cũ khi chuyển.
+- Kiểm tra 48 bucket chuyển sang `s4` (16 từ mỗi máy cũ), 144 giữ nguyên. `fresh_vip_flows_by_backend` phải có ít nhất một luồng tới `s4`. Cả bốn giá trị **NAT** của cùng một luồng phải là `True`.
+- **FAIL** nếu thêm `s4` sai phân bổ, chưa rút hết kết nối cũ, không có luồng mới tới `s4`, bảng đọc lại sai hoặc thiếu bằng chứng NAT hai chiều. Không bắt buộc `s4` nhận đúng số luồng như lần đo cũ ở mục 5.
 
 ### 3.7. Đọc nhanh kết quả `result.json`
 
-Kiểm tra 6 trường gốc bắt buộc trên bất kỳ tệp `result.json` nào (ví dụ từ bằng chứng đã lưu hoặc tệp mới xuất trong `artifacts/<case>-runtime/<run_id>/result.json`):
+Để xem lượt vừa chạy, dùng `read_result` ở ngay dưới testcase. **Ví dụ dưới đây đọc bằng chứng TC01 đã lưu trong repo** để đối chiếu các trường chung của một lượt chạy đầy đủ. Có thể dùng ví dụ này khi chưa cài toolchain.
 
 ```bash
 python3 -c '
