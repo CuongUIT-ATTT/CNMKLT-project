@@ -198,6 +198,29 @@ ip -o link show | grep -E 'lb-eth|s[0-9]-eth|c[0-9]-eth|h[0-9]-eth' || echo "OK_
 ss -tlnp | grep -E ':50051|:9090' || echo "OK_LAB_PORTS_CLEAN"
 ```
 
+#### Hiển thị topology bằng Mininet CLI (tùy chọn)
+
+Lệnh dưới đây dựng topology lab tạm thời và giữ phiên Mininet mở để trình bày topology trực tiếp. Chỉ chạy khi lab đang sạch và không có testcase runtime khác đang chạy:
+
+```bash
+sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PYTHON" -I \
+  topology/mininet_topology.py \
+  --interactive \
+  --pipeline-json build/load_balancer.json \
+  --log-dir artifacts/topology-demo
+```
+
+Tại prompt `mininet>` dùng các lệnh sau để hiển thị topology:
+
+```text
+nodes
+net
+links
+dump
+```
+
+Thoát bằng `exit`. Script sẽ tự dọn Mininet/BMv2 trong khối `finally`; không chạy lệnh này đồng thời với một testcase thực nghiệm. Đây là phiên topology tương tác tạm thời, không thay thế cho các runner `TC01`–`TC04`.
+
 ### 2.4. Chạy bộ kiểm thử ngoại tuyến (không cần `sudo`, không dựng Mininet)
 
 Chuẩn bị venv dev ở 1.3 và hoàn tất mục 2.1 trước để `test_tc1b.py` và `test_tc04_standalone.py` có đủ tệp trong `build/`:
