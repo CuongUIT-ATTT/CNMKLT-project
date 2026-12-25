@@ -63,35 +63,35 @@
   <div class="tc-intro"><div><div class="eyebrow">P4 / SDN · BMv2 · P4Runtime</div>
   <h1 id="tc-heading" class="display-title">Theo dõi 4 testcase chính</h1>
   <p>Số liệu dưới đây được đối chiếu trực tiếp từ artifact chạy thật trên lab Mininet/BMv2 (17/12/2026 · cleanup sạch, OVS baseline PASS). Phần sơ đồ phía dưới là mô phỏng gói tin tách biệt.</p></div></div>
-  <div class="tc-grid"><article class="tc-card" data-testcase="tc01" aria-labelledby="tc01-title">
+  <div class="tc-grid"><article class="tc-card" data-testcase="tc01" aria-labelledby="tc01-title" hidden>
    <div class="tc-card-top"><span class="tc-code num">TC-01</span><span class="tc-status" data-field="status" data-status="not-reached">NOT_REACHED (10/10 nấc)</span></div>
    <h3 id="tc01-title">Tải tăng dần</h3><p class="tc-kicker">1.000 → 10.000 RPS (BMv2 thực đo)</p>
    <p>Đã chạy thật đủ 10 nấc (3s/nấc) vào VIP 10.0.0.100:80. Cả 10 nấc chưa đạt ngưỡng phát 98% tải mục tiêu do trần CPU của BMv2 software switch; cân bằng tải giữa s1/s2/s3 vẫn đồng đều.</p>
    <details><summary>Chi tiết đối chiếu artifact (4d526ef9)</summary><p>Thực phát TCP: 610,0–645,0 RPS · HTTP đã gửi: 475,0–538,3 RPS · HTTP 200: 257,7–326,3 RPS (đỉnh 326,3 RPS ở nấc mục tiêu 5k) · p95: 1.432,5–1.495,9 ms · p99: 1.480,3–1.499,6 ms · lệch tỷ trọng backend tối đa: 0,28–4,32 pp · timeout: 939–1.057/nấc.</p></details>
    <p class="tc-observed num" data-field="observed">Thực phát 610–645 RPS · HTTP 200 258–326 RPS · p95 1.433–1.496 ms · lệch ≤ 4,32 pp</p>
  </article>
-<article class="tc-card" data-testcase="tc02" aria-labelledby="tc02-title">
+<article class="tc-card" data-testcase="tc02" aria-labelledby="tc02-title" hidden>
    <div class="tc-card-top"><span class="tc-code num">TC-02</span><span class="tc-status" data-field="status" data-status="pass">PASS</span></div>
    <h3 id="tc02-title">Mất s2 rồi phục hồi</h3><p class="tc-kicker">s1 + s3 vẫn phục vụ · --protect-failback</p>
    <p>Khi s2 xuống: chỉ đổi đúng 64/192 bucket, giữ nguyên 128; 0 gói tới s2. Khi s2 quay lại: 2 kết nối TCP mẫu ghim trên s1/s3 hoàn tất request đang gửi dở không gián đoạn và luồng mới đến được s2.</p>
    <details><summary>Chi tiết đối chiếu artifact (a0ec2d6c)</summary><p>Pha s2 DOWN: detect 1.041,0 ms · reconcile 39,0 ms · 48/48 HTTP 200 (s1=30, s3=18, s2=0) · PCAP lb-eth6=0 gói. Pha phục hồi: detect_up 1.389,4 ms · reconcile 146,4 ms · 6/6 HTTP 200 trên 2 socket ghim (c1:34001→s1, c1:34006→s3), 0 reconnect, 0 client TCP retrans · 48/48 luồng mới (s1=14, s2=13, s3=21). Phạm vi: chỉ 2 phiên mẫu đã ghim.</p></details>
    <p class="tc-observed num" data-field="observed">DOWN: 64/128 bkt (39,0 ms) · Phục hồi: 6/6 OK · 0 reconnect · 0 retrans · s2=13/48 luồng mới</p>
  </article>
-<article class="tc-card" data-testcase="tc03" aria-labelledby="tc03-title">
+<article class="tc-card" data-testcase="tc03" aria-labelledby="tc03-title" hidden>
    <div class="tc-card-top"><span class="tc-code num">TC-03</span><span class="tc-status" data-field="status" data-status="pass">PASS</span></div>
    <h3 id="tc03-title">Mất cả ba backend</h3><p class="tc-kicker">s1 + s2 + s3 đều xuống · fail-closed</p>
    <p>Đã đọc lại đủ 192/192 luật drop rõ ràng. Bắt gói PCAP đồng thời 4 cổng chứng minh gói thử vào switch bị thả sạch trước khi ra bất kỳ cổng backend nào; timeout có bằng chứng là kết quả mong đợi.</p>
    <details><summary>Chi tiết đối chiếu artifact (05f945ce)</summary><p>Readback: 192/192 explicit drop. Probe 3 cổng (32200–32202): PCAP ingress lb-eth1 ghi 3/3 gói (294 B); PCAP egress lb-eth5/6/7 ghi 0/0/0 gói (24 B/tệp); kết quả curl: 3/3 timeout (exit 28), 0 HTTP 200.</p></details>
    <p class="tc-observed num" data-field="observed">192/192 drop · Ingress 3 gói · Egress s1/s2/s3 = 0/0/0 · 0 HTTP 200 (3/3 timeout)</p>
  </article>
-<article class="tc-card" data-testcase="tc04" aria-labelledby="tc04-title">
+<article class="tc-card" data-testcase="tc04" aria-labelledby="tc04-title" hidden>
    <div class="tc-card-top"><span class="tc-code num">TC-04</span><span class="tc-status" data-field="status" data-status="pass">PASS</span></div>
    <h3 id="tc04-title">Thêm backend s4</h3><p class="tc-kicker">Cổng 8 nối sẵn · 48/48/48/48 buckets</p>
    <p>Đã xác minh cổng 8, 3/3 health HTTP 200, dịch vụ data s4, 208 entry tiên quyết và drain sạch kết nối cũ trước khi chuyển bảng. Luồng mới qua VIP cũ đã đến được s4 và NAT đúng cả hai chiều.</p>
    <details><summary>Chi tiết đối chiếu artifact (9693ed06)</summary><p>Đổi đúng 48 bucket (16 từ mỗi s1/s2/s3), giữ nguyên 144, readback 208 entry (48/48/48/48). 48 luồng mới: s1=18, s2=6, s3=12, s4=12. PCAP chứng minh 5-tuple c1:33203: forward VIP→DNAT 10.0.0.14:8080→reply s4→Reverse NAT VIP:80 đạt 4/4 kiểm tra.</p></details>
    <p class="tc-observed num" data-field="observed">48 đổi / 144 giữ (48×4) · s4=12/48 luồng mới · NAT 2 chiều c1:33203 đạt 4/4</p>
  </article>
-<article class="tc-card tc-card-wide" data-testcase="tc01b" aria-labelledby="tc01b-title">
+<article class="tc-card tc-card-wide" data-testcase="tc01b" aria-labelledby="tc01b-title" hidden>
    <div class="tc-card-top"><span class="tc-code num">TC-01b · Thực nghiệm cô lập nút cổ chai</span><span class="tc-status" data-field="status" data-status="partial">PARTIAL PASS · Đạt 8 nấc (≤ 2.000 RPS)</span></div>
    <h3 id="tc01b-title">Chứng minh nguyên nhân trần tải TC-01 (C epoll + bmv2-opt)</h3><p class="tc-kicker">Giữ nguyên 100% pipeline P4 (load_balancer.json · sha256 559cf063…) &amp; hàm băm CRC16-ARC mod 192</p>
    <p>Thay harness Python bằng C epoll (hiệu chuẩn loopback trên cùng CPU đạt 10.000,0 RPS · p99 0,34 ms · 0 lỗi) và biên dịch BMv2 tối ưu (-O3 -march=native --disable-logging-macros --disable-elogger · 3,8 MB so với bản mặc định 86 MB) trên cùng CPU i5-6200U 2 lõi. Kết quả TC-01b PASS liên tiếp 8 nấc từ 200 → 2.000 RPS với 0 lỗi, 0 timeout, 0 SYN retrans và đạt đỉnh 2.942,67 HTTP 200 RPS (gấp 9,02× TC-01), chứng minh nút cổ chai nằm ở harness và bản dựng BMv2 mặc định chứ không nằm ở thuật toán cân bằng tải P4.</p>

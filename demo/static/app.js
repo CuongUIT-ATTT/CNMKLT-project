@@ -328,8 +328,117 @@ function renderDistCard(title, dist, total) {
   return `<div class="dist-card"><div class="eyebrow">${esc(title)}</div>${rows}</div>`;
 }
 
+function formatEvidenceValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") {
+    return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value);
+  }
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function testcaseStatusClass(status) {
+  const value = String(status || "").toUpperCase();
+  if (value === "PASS") return "pass";
+  if (value.includes("PARTIAL")) return "partial";
+  return "fail";
+}
+
+function testcaseSourceLabel(source) {
+  return source === "runtime" ? "Runtime artifact mới nhất" : "Evidence lưu trữ";
+}
+
+function testcaseMeta(tc) {
+  const cleanup = tc.cleanup_clean === true ? "cleanup sạch" : "cleanup cần kiểm tra";
+  const ovs = tc.ovs_status ? `OVS ${tc.ovs_status}` : "OVS —";
+  return `${testcaseSourceLabel(tc.source)} · ${esc(tc.artifact_path || "không rõ artifact")} · ${cleanup} · ${ovs}`;
+}
+
+function renderUnavailableTestcase(card, label) {
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="tc-card-top"><span class="tc-code num">${esc(label)}</span><span class="tc-status" data-status="fail">CHƯA CÓ RUNTIME ARTIFACT</span></div>
+    <h3>${esc(label)}</h3>
+    <p class="tc-kicker">Dashboard không dùng số liệu hardcode</p>
+    <p class="tc-observed">Chưa tìm thấy <code>result.json</code> runtime hoặc evidence lưu trữ cho testcase này.</p>`;
+}
+
+function renderLadderTestcase(card, tc, label, title, kicker) {
+  if (!tc || !tc.available) return renderUnavailableTestcase(card, label);
+  const summary = tc.summary || {};
+  const stages = tc.stages || [];
+  const passed = summary.passed_rungs || [];
+  const first = passed.length ? formatEvidenceValue(passed[0]) : "—";
+  const last = passed.length ? formatEvidenceValue(passed[passed.length - 1]) : "—";
+  const status = tc.case_status || tc.status || "UNKNOWN";
+  const rows = stages.map(stage => `
+    <tr>
+      <td class="num">${formatEvidenceValue(stage.target_rps)}</td>
+      <td class="num">${formatEvidenceValue(stage.planned)}</td>
+      <td class="num">${formatEvidenceValue(stage.http_sent)}</td>
+      <td class="num">${formatEvidenceValue(stage.successful)}</td>
+      <td class="num">${formatEvidenceValue(stage.max_share_deviation_pp)} pp</td>
+      <td class="num">${formatEvidenceValue(stage.p99_ms)} ms</td>
+      <td><strong>${esc(stage.status || "—")}</strong></td>
+    </tr>`).join("");
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="tc-card-top">
+      <span class="tc-code num">${esc(label)}</span>
+      <span class="tc-status" data-status="${testcaseStatusClass(status)}">${esc(status)}</span>
+    </div>
+    <h3>${esc(title)}</h3>
+    <p class="tc-kicker">${esc(kicker)} · ${testcaseMeta(tc)}</p>
+    <p>Artifact runtime hiện tại ghi nhận <strong>${passed.length}/${formatEvidenceValue(summary.total_rungs)} nấc PASS</strong> từ ${first} đến ${last} RPS; đỉnh successful là <strong>${formatEvidenceValue(summary.peak_successful_rps)} RPS</strong>.</p>
+    <details>
+      <summary>Chi tiết ${esc(label)} từ result.json</summary>
+      <p class="num">BMv2: ${esc(tc.bmv2_binary || "—")} · SHA-256: ${esc(tc.bmv2_binary_sha256 || "—")}</p>
+      <div class="tc-table-wrap"><table class="tc-mini-table num">
+        <thead><tr><th>Mục tiêu</th><th>Planned</th><th>HTTP sent</th><th>Successful</th><th>Lệch</th><th>p99</th><th>Status</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <p class="num">Peak HTTP sent: ${formatEvidenceValue(summary.peak_http_sent_rps)} RPS · Peak BMv2 CPU: ${formatEvidenceValue(summary.peak_bmv2_cpu_pct)}% · Peak backend CPU: ${formatEvidenceValue(summary.peak_backends_cpu_pct)}% · ListenDrops: ${formatEvidenceValue(summary.total_backend_listen_drops)}</p>
+    </details>
+    <p class="tc-observed num">${esc(label)}: ${esc(status)} · PASS ${passed.length}/${formatEvidenceValue(summary.total_rungs)} · artifact ${esc(tc.artifact_path || "—")}</p>`;
+}
+
+function renderFunctionalTestcase(card, tc, label, title, kicker) {
+  if (!tc || !tc.available) return renderUnavailableTestcase(card, label);
+  const status = tc.case_status || tc.status || "UNKNOWN";
+  const details = tc.details || {};
+  const rows = Object.entries(details).map(([key, value]) => `
+    <tr><th>${esc(key.replaceAll("_", " "))}</th><td class="num">${esc(formatEvidenceValue(value))}</td></tr>`).join("");
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="tc-card-top"><span class="tc-code num">${esc(label)}</span><span class="tc-status" data-status="${testcaseStatusClass(status)}">${esc(status)}</span></div>
+    <h3>${esc(title)}</h3>
+    <p class="tc-kicker">${esc(kicker)} · ${testcaseMeta(tc)}</p>
+    <p>Trạng thái thực tế của testcase được đọc trực tiếp từ artifact, không lấy từ nội dung HTML cố định.</p>
+    <details open>
+      <summary>Chi tiết ${esc(label)} từ result.json</summary>
+      <div class="tc-table-wrap"><table class="tc-mini-table"><tbody>${rows || '<tr><td>Không có trường chi tiết</td></tr>'}</tbody></table></div>
+    </details>
+    <p class="tc-observed num">${esc(label)}: ${esc(status)} · artifact ${esc(tc.artifact_path || "—")}</p>`;
+}
+
+function renderTestcaseCards(testcases) {
+  const cards = {
+    tc01: document.querySelector('[data-testcase="tc01"]'),
+    tc01b: document.querySelector('[data-testcase="tc01b"]'),
+    tc02: document.querySelector('[data-testcase="tc02"]'),
+    tc03: document.querySelector('[data-testcase="tc03"]'),
+    tc04: document.querySelector('[data-testcase="tc04"]'),
+  };
+  if (cards.tc01) renderLadderTestcase(cards.tc01, testcases.tc01, "TC-01", "Tải tăng dần", "Python harness + BMv2");
+  if (cards.tc01b) renderLadderTestcase(cards.tc01b, testcases.tc01b, "TC-01b", "Cô lập nút cổ chai", "C epoll + BMv2 được chọn từ artifact");
+  if (cards.tc02) renderFunctionalTestcase(cards.tc02, testcases.tc02, "TC-02", "Mất s2 rồi phục hồi", "Failover + flow_pin");
+  if (cards.tc03) renderFunctionalTestcase(cards.tc03, testcases.tc03, "TC-03", "Mất cả ba backend", "Fail-closed + PCAP");
+  if (cards.tc04) renderFunctionalTestcase(cards.tc04, testcases.tc04, "TC-04", "Thêm backend s4", "Scale-out + NAT hai chiều");
+}
+
 function renderEvidence(ev) {
   currentEvidence = ev;
+  renderTestcaseCards(ev.testcases || {});
 
   document.getElementById("sum-g1a").textContent = ev.g1a?.status || "N/A";
   document.getElementById("sum-g1b").textContent = ev.g1b?.status || "N/A";

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -153,6 +155,46 @@ class DemoServerTests(unittest.TestCase):
                 conn2.close()
         finally:
             server.check_cnmklt_hub_sso = orig_check
+
+
+class RuntimeEvidenceCardTests(unittest.TestCase):
+    def test_all_testcase_cards_read_json_artifacts(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def write(relative: str, payload: dict) -> None:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(payload), encoding="utf-8")
+
+            write(
+                "artifacts/tc01-runtime/run/result.json",
+                {"status": "NOT_ALL_STAGES_PASS", "cases": {"TC01": {"status": "NOT_ALL_STAGES_PASS", "stages": [{"target_rps": 1000, "status": "NOT_REACHED", "planned": 3000, "http_sent": 1000, "successful": 900}]}}},
+            )
+            write(
+                "artifacts/tc1b-opt-runtime/run/result.json",
+                {"status": "PARTIAL_PASS_SATURATION_PROVEN", "cases": {"TC1b": {"status": "PARTIAL_PASS_SATURATION_PROVEN", "ablation_summary": {"passed_rungs": [200, 400], "total_rungs": 2, "highest_passed_rps": 400}, "stages": [{"target_rps": 200, "status": "PASS", "planned": 600, "http_sent": 600, "successful": 600}]}}},
+            )
+            write(
+                "artifacts/g2-runtime/run/result.json",
+                {"status": "PASS", "cases": {"G2-01": {"status": "PASS"}, "G2-02": {"status": "PASS", "bucket_diff": {"changed": [1], "unchanged": [2]}, "flows": {"successful": 48}}, "G2-03": {"status": "PASS", "flows": {"successful": 48}}}},
+            )
+            write(
+                "artifacts/tc03-runtime/run/result.json",
+                {"status": "PASS", "cases": {"TC03": {"status": "PASS", "explicit_drop_actions": [1, 2], "captures": []}}},
+            )
+            write(
+                "artifacts/tc04-runtime/run/result.json",
+                {"status": "PASS", "cases": {"TC04": {"status": "PASS", "changed_buckets": [1], "unchanged_buckets": [2]}}},
+            )
+
+            evidence = server.load_testcase_evidence(root)
+            self.assertEqual(set(evidence), {"tc01", "tc01b", "tc02", "tc03", "tc04"})
+            self.assertEqual(evidence["tc01"]["summary"]["highest_passed_rps"], 0)
+            self.assertEqual(evidence["tc01b"]["summary"]["highest_passed_rps"], 400)
+            self.assertEqual(evidence["tc02"]["details"]["failover_changed_buckets"], 1)
+            self.assertEqual(evidence["tc03"]["details"]["drop_actions"], 2)
+            self.assertEqual(evidence["tc04"]["details"]["changed_buckets"], [1])
 
 
 if __name__ == "__main__":

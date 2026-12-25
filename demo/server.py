@@ -430,6 +430,227 @@ def _latest_result(subdir: pathlib.Path) -> tuple[pathlib.Path | None, dict[str,
     return chosen, json.loads(chosen.read_text(encoding="utf-8"))
 
 
+def _result_from_candidates(
+    candidates: list[pathlib.Path],
+    repo_root: pathlib.Path,
+    source: str,
+) -> dict[str, Any] | None:
+    """Load the newest result from a set of artifact candidates."""
+    if not candidates:
+        return None
+    chosen = max(candidates, key=lambda path: path.stat().st_mtime_ns)
+    try:
+        data = json.loads(chosen.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return {
+        "path": chosen,
+        "data": data,
+        "source": source,
+        "artifact_path": str(chosen.relative_to(repo_root)),
+    }
+
+
+def _case_artifact(
+    repo_root: pathlib.Path,
+    runtime_dirs: tuple[str, ...],
+    archived_globs: tuple[str, ...],
+) -> dict[str, Any] | None:
+    """Prefer a live runtime artifact, then fall back to archived JSON evidence."""
+    runtime_candidates: list[pathlib.Path] = []
+    for name in runtime_dirs:
+        subdir = repo_root / "artifacts" / name
+        direct = subdir / "result.json"
+        if direct.is_file():
+            runtime_candidates.append(direct)
+        runtime_candidates.extend(path for path in subdir.glob("*/result.json") if path.is_file())
+    live = _result_from_candidates(runtime_candidates, repo_root, "runtime")
+    if live is not None:
+        return live
+
+    archive_root = repo_root / "final-report-evidence" / "v2"
+    archived_candidates: list[pathlib.Path] = []
+    for pattern in archived_globs:
+        archived_candidates.extend(path for path in archive_root.glob(pattern) if path.is_file())
+    return _result_from_candidates(archived_candidates, repo_root, "archived")
+
+
+def _case_payload(result: dict[str, Any], key: str) -> dict[str, Any]:
+    cases = result.get("cases") or {}
+    if isinstance(cases, dict):
+        value = cases.get(key)
+        return value if isinstance(value, dict) else {}
+    if isinstance(cases, list):
+        for value in cases:
+            if isinstance(value, dict) and value.get("id") == key:
+                return value
+    return {}
+
+
+def _cleanup_clean(result: dict[str, Any]) -> bool:
+    cleanup = result.get("cleanup") or {}
+    lists = [value for value in cleanup.values() if isinstance(value, list)] if isinstance(cleanup, dict) else []
+    return all(not value for value in lists)
+
+
+def _count_or_value(value: Any) -> Any:
+    if isinstance(value, (list, tuple, set, dict)):
+        return len(value)
+    return value
+
+
+def _base_case_evidence(record: dict[str, Any], case_status: str | None) -> dict[str, Any]:
+    result = record["data"]
+    command = (result.get("switch") or {}).get("command") or []
+    receipt = result.get("receipt") or {}
+    return {
+        "available": True,
+        "source": record["source"],
+        "artifact_path": record["artifact_path"],
+        "run_id": result.get("run_id"),
+        "started_at": result.get("started_at"),
+        "finished_at": result.get("finished_at"),
+        "status": result.get("status"),
+        "case_status": case_status or result.get("status"),
+        "bmv2_binary": command[0] if command else receipt.get("bmv2_binary"),
+        "bmv2_binary_sha256": receipt.get("bmv2_binary_sha256"),
+        "cleanup_clean": _cleanup_clean(result),
+        "ovs_status": (result.get("protected_ovs_comparison") or {}).get("status"),
+    }
+
+
+def _ladder_case_evidence(
+    repo_root: pathlib.Path,
+    runtime_dirs: tuple[str, ...],
+    archived_globs: tuple[str, ...],
+    case_key: str,
+) -> dict[str, Any]:
+    record = _case_artifact(repo_root, runtime_dirs, archived_globs)
+    if record is None:
+        return {"available": False, "source": None}
+    case = _case_payload(record["data"], case_key)
+    stages = case.get("stages") or []
+    summary = case.get("ablation_summary") or {}
+    passed_rungs = summary.get("passed_rungs") or [
+        stage.get("target_rps") for stage in stages if stage.get("status") == "PASS"
+    ]
+    safe_stages = [
+        {
+            "target_rps": stage.get("target_rps"),
+            "planned": stage.get("planned"),
+            "http_sent": stage.get("http_sent"),
+            "successful": stage.get("successful"),
+            "max_share_deviation_pp": stage.get("max_share_deviation_pp"),
+            "p99_ms": stage.get("p99_ms"),
+            "status": stage.get("status"),
+        }
+        for stage in stages
+        if isinstance(stage, dict)
+    ]
+    base = _base_case_evidence(record, case.get("status"))
+    base.update(
+        {
+            "kind": "ladder",
+            "summary": {
+                "passed_rungs": passed_rungs,
+                "total_rungs": summary.get("total_rungs", len(safe_stages)),
+                "highest_passed_rps": summary.get("highest_passed_rps", max(passed_rungs, default=0)),
+                "peak_successful_rps": summary.get("peak_successful_rps"),
+                "peak_http_sent_rps": summary.get("peak_http_sent_rps"),
+                "peak_bmv2_cpu_pct": summary.get("peak_bmv2_cpu_pct"),
+                "peak_backends_cpu_pct": summary.get("peak_backends_cpu_pct"),
+                "max_backend_share_deviation_pp": summary.get("max_backend_share_deviation_pp"),
+                "total_backend_listen_drops": summary.get("total_backend_listen_drops"),
+            },
+            "stages": safe_stages,
+        }
+    )
+    return base
+
+
+def _functional_case_evidence(
+    repo_root: pathlib.Path,
+    runtime_dirs: tuple[str, ...],
+    archived_globs: tuple[str, ...],
+    case_key: str,
+) -> dict[str, Any]:
+    record = _case_artifact(repo_root, runtime_dirs, archived_globs)
+    if record is None:
+        return {"available": False, "source": None}
+    result = record["data"]
+    case = _case_payload(result, case_key)
+    base = _base_case_evidence(record, case.get("status"))
+    details: dict[str, Any] = {}
+    if case_key == "TC03":
+        details = {
+            "drop_actions": _count_or_value(case.get("explicit_drop_actions")),
+            "client_ingress_packets": case.get("matching_client_ingress_packets"),
+            "backend_egress_packets": case.get("matching_backend_egress_packets"),
+            "vip_attempts": _count_or_value(case.get("vip_attempts")),
+            "captures": _count_or_value(case.get("captures")),
+        }
+    elif case_key == "TC04":
+        details = {
+            "changed_buckets": case.get("changed_buckets"),
+            "unchanged_buckets": case.get("unchanged_buckets"),
+            "final_readback_entries": case.get("final_readback_entries"),
+            "fresh_vip_flows_by_backend": case.get("fresh_vip_flows_by_backend"),
+            "same_flow_nat_proof": case.get("same_flow_nat_proof"),
+        }
+    base.update({"kind": "functional", "details": details})
+    return base
+
+
+def _tc02_case_evidence(repo_root: pathlib.Path) -> dict[str, Any]:
+    record = _case_artifact(repo_root, ("g2-runtime",), ("tc02-*-result.json",))
+    if record is None:
+        return {"available": False, "source": None}
+    result = record["data"]
+    cases = result.get("cases") or {}
+    g201 = cases.get("G2-01") or {}
+    g202 = cases.get("G2-02") or {}
+    g203 = cases.get("G2-03") or {}
+    statuses = {key: (cases.get(key) or {}).get("status") for key in ("G2-01", "G2-02", "G2-03")}
+    base = _base_case_evidence(record, result.get("status"))
+    base.update(
+        {
+            "kind": "functional",
+            "details": {
+                "subcase_statuses": statuses,
+                "failover_changed_buckets": len((g202.get("bucket_diff") or {}).get("changed", [])),
+                "failover_unchanged_buckets": len((g202.get("bucket_diff") or {}).get("unchanged", [])),
+                "failover_successful_flows": (g202.get("flows") or {}).get("successful"),
+                "recovery_successful_flows": (g203.get("flows") or {}).get("successful"),
+                "recovery_distribution": (g203.get("flows") or {}).get("distribution"),
+                "nat_proof": g201.get("representative_nat_proof"),
+            },
+        }
+    )
+    return base
+
+
+def load_testcase_evidence(repo_root: pathlib.Path = REPO_ROOT) -> dict[str, Any]:
+    """Return the five testcase cards from runtime JSON, never embedded metrics."""
+    return {
+        "tc01": _ladder_case_evidence(
+            repo_root, ("tc01-runtime",), ("tc01-*-result.json",), "TC01"
+        ),
+        "tc01b": _ladder_case_evidence(
+            repo_root,
+            ("tc1b-opt-runtime", "tc1b-runtime"),
+            ("tc1b-opt-*-result.json", "tc1b-default-*-result.json"),
+            "TC1b",
+        ),
+        "tc02": _tc02_case_evidence(repo_root),
+        "tc03": _functional_case_evidence(
+            repo_root, ("tc03-runtime",), ("tc03-*-result.json",), "TC03"
+        ),
+        "tc04": _functional_case_evidence(
+            repo_root, ("tc04-runtime",), ("tc04-*-result.json",), "TC04"
+        ),
+    }
+
+
 def load_runtime_evidence(repo_root: pathlib.Path = REPO_ROOT) -> dict[str, Any]:
     art = repo_root / "artifacts"
     build = repo_root / "build"
@@ -551,6 +772,7 @@ def load_runtime_evidence(repo_root: pathlib.Path = REPO_ROOT) -> dict[str, Any]
     p4_src_path = repo_root / "p4src" / "load_balancer.p4"
     manifest_path = build / "pipeline-manifest.json"
     return {
+        "testcases": load_testcase_evidence(repo_root),
         "environment": {
             "g1a_status": env_data.get("profiles", {}).get("g1a", {}).get("status") if env_data else None,
             "g3_status": env_data.get("profiles", {}).get("g3", {}).get("status") if env_data else None,
