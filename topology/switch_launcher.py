@@ -20,11 +20,34 @@ class SwitchProcess:
     log_path: Path
 
 
-def require_bmv2() -> str:
-    executable = shutil.which("simple_switch_grpc")
-    if executable is None:
+def require_bmv2(executable: str | Path | None = None) -> str:
+    """Return a usable BMv2 gRPC switch binary.
+
+    The implicit PATH lookup is kept for existing runners. TC01b can pass an
+    explicit absolute path so optimized and stock BMv2 installations cannot be
+    confused by the caller's PATH order.
+    """
+    if executable is not None:
+        candidate = Path(executable).expanduser()
+        if not candidate.is_absolute():
+            raise RuntimeError(
+                "BLOCKED: explicit simple_switch_grpc path must be absolute"
+            )
+        candidate = candidate.resolve()
+        if (
+            candidate.name != "simple_switch_grpc"
+            or not candidate.is_file()
+            or not os.access(candidate, os.X_OK)
+        ):
+            raise RuntimeError(
+                f"BLOCKED: explicit BMv2 executable is unavailable or not executable: {candidate}"
+            )
+        return str(candidate)
+
+    resolved = shutil.which("simple_switch_grpc")
+    if resolved is None:
         raise RuntimeError("BLOCKED: simple_switch_grpc is not installed")
-    return executable
+    return resolved
 
 
 def validate_switch_command(
@@ -62,8 +85,9 @@ def build_switch_command(
     config: LabConfig,
     pipeline_json: Path,
     interfaces: Iterable[tuple[int, str]],
+    executable: str | Path | None = None,
 ) -> list[str]:
-    executable = require_bmv2()
+    executable = require_bmv2(executable)
     interface_pairs = list(interfaces)
     command = [
         executable,
@@ -86,8 +110,14 @@ def launch_switch(
     pipeline_json: Path,
     interfaces: Iterable[tuple[int, str]],
     log_path: Path,
+    executable: str | Path | None = None,
 ) -> SwitchProcess:
-    command = build_switch_command(config, pipeline_json, interfaces)
+    command = build_switch_command(
+        config,
+        pipeline_json,
+        interfaces,
+        executable=executable,
+    )
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_handle = log_path.open("w", encoding="utf-8")
     process = subprocess.Popen(command, stdout=log_handle, stderr=subprocess.STDOUT, text=True)

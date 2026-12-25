@@ -395,15 +395,19 @@ Kiểm tra đường dẫn BMv2, số nấc đạt `passed_rungs` trên `total_r
 - **Chế độ A — Tối ưu `bmv2-opt` (yêu cầu `/opt/p4-lab/toolchains/bmv2-opt/bin/simple_switch_grpc`):**
 
 ```bash
+# Recommended: use the checked wrapper so preflight and runtime select the same binary.
+# bash tools/run_tc1b_opt.sh
 OPT_PATH="/opt/p4-lab/toolchains/bmv2-opt/bin:$PATH"
 OPT_LD="/opt/p4-lab/toolchains/bmv2-opt/lib:$LD_LIBRARY_PATH"
 sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
+  --bmv2-prefix /opt/p4-lab/toolchains/bmv2-opt \
   --preflight artifacts/tc1b-opt-preflight.json \
   --artifact-dir artifacts/tc1b-opt-runtime \
   --preflight-only && \
 sudo env PATH="$OPT_PATH" LD_LIBRARY_PATH="$OPT_LD" "$PYTHON" -I \
   tools/run_tc1b_runtime_acceptance.py \
+  --bmv2-prefix /opt/p4-lab/toolchains/bmv2-opt \
   --preflight artifacts/tc1b-opt-preflight.json \
   --artifact-dir artifacts/tc1b-opt-runtime \
   --operator-approved-runtime

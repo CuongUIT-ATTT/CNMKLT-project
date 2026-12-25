@@ -66,6 +66,39 @@ DEFAULT_FAST_BACKEND = ROOT / "build/tc1b-fast-backend"
 DEFAULT_FAST_CLIENT = ROOT / "build/tc1b-fast-client"
 
 
+def _resolve_bmv2(args: argparse.Namespace) -> tuple[Path, Path | None, Path | None]:
+    """Resolve the exact BMv2 binary and selected toolchain directories."""
+    raw_prefix = getattr(args, "bmv2_prefix", None)
+    if raw_prefix is None:
+        return Path(require_bmv2()).resolve(), None, None
+
+    prefix = Path(raw_prefix).expanduser()
+    if not prefix.is_absolute():
+        raise RuntimeError("BLOCKED: --bmv2-prefix must be an absolute directory")
+    prefix = prefix.resolve()
+    binary = Path(require_bmv2(prefix / "bin" / "simple_switch_grpc"))
+    library_dir = prefix / "lib"
+    if not library_dir.is_dir():
+        raise RuntimeError(
+            f"BLOCKED: BMv2 library directory is missing: {library_dir}"
+        )
+    return binary, prefix, library_dir
+
+
+def _configure_bmv2_environment(args: argparse.Namespace) -> None:
+    """Expose the selected BMv2 runtime libraries to the switch process."""
+    _binary, prefix, library_dir = _resolve_bmv2(args)
+    if prefix is None or library_dir is None:
+        return
+
+    os.environ["PATH"] = os.pathsep.join(
+        value for value in (str(prefix / "bin"), os.environ.get("PATH", "")) if value
+    )
+    os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(
+        value for value in (str(library_dir), os.environ.get("LD_LIBRARY_PATH", "")) if value
+    )
+
+
 def _controller_hashes() -> dict[str, str]:
     return {
         str(path.relative_to(ROOT)): sha256_file(path)
@@ -94,6 +127,7 @@ def _expected(args: argparse.Namespace, config: ControllerConfig) -> dict[str, A
     fast_backend = project_path(args.fast_backend, require_regular=True)
     fast_client = project_path(args.fast_client, require_regular=True)
     identity = load_pipeline_identity(p4info, pipeline_json, manifest, config.lab.device_id)
+    bmv2_binary, bmv2_prefix, bmv2_library_dir = _resolve_bmv2(args)
     return {
         "pipeline": identity.__dict__,
         "artifact_sha256": _artifact_hashes(p4info, pipeline_json, manifest, controller_config),
@@ -102,8 +136,12 @@ def _expected(args: argparse.Namespace, config: ControllerConfig) -> dict[str, A
         "orchestrator_sha256": sha256_file(TOOLS / "tc1b" / "tc1b_orchestrator.py"),
         "fast_backend_sha256": sha256_file(fast_backend),
         "fast_client_sha256": sha256_file(fast_client),
-        "bmv2_binary": str(Path(require_bmv2()).resolve()),
-        "bmv2_binary_sha256": sha256_file(Path(require_bmv2()).resolve()),
+        "bmv2_binary": str(bmv2_binary),
+        "bmv2_binary_sha256": sha256_file(bmv2_binary),
+        "bmv2_prefix": str(bmv2_prefix) if bmv2_prefix is not None else None,
+        "bmv2_library_dir": (
+            str(bmv2_library_dir) if bmv2_library_dir is not None else None
+        ),
         "device_id": config.lab.device_id,
         "grpc_address": config.lab.grpc_address,
         "thrift_port": config.lab.thrift_port,
@@ -204,6 +242,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if caps["euid"] != 0 or not caps["cap_net_admin"]:
         raise RuntimeError("BLOCKED: TC1b runtime requires root and CAP_NET_ADMIN")
     receipt = consume_preflight(args.preflight, args)
+    bmv2_binary, _bmv2_prefix, _bmv2_library_dir = _resolve_bmv2(args)
     config = load_controller_config()
     identity = load_pipeline_identity(args.p4info, args.pipeline_json, args.manifest, config.lab.device_id)
     resolver = P4InfoResolver.from_file(project_path(args.p4info, require_regular=True))
@@ -238,6 +277,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             project_path(args.pipeline_json, require_regular=True),
             expected_interface_pairs(config.lab),
             artifact_dir / "bmv2.log",
+            executable=bmv2_binary,
         )
         validate_switch_command(
             switch.command,
@@ -350,11 +390,21 @@ def main() -> int:
     parser.add_argument("--pipeline-json", type=Path, default=ROOT / "build/load_balancer.json")
     parser.add_argument("--manifest", type=Path, default=ROOT / "build/pipeline-manifest.json")
     parser.add_argument("--controller-config", type=Path, default=ROOT / "config/controller.yaml")
+    parser.add_argument(
+        "--bmv2-prefix",
+        type=Path,
+        default=None,
+        help=(
+            "absolute BMv2 toolchain prefix; uses PREFIX/bin/simple_switch_grpc "
+            "and PREFIX/lib, and records the selected binary/hash in the receipt"
+        ),
+    )
     parser.add_argument("--fast-backend", type=Path, default=DEFAULT_FAST_BACKEND)
     parser.add_argument("--fast-client", type=Path, default=DEFAULT_FAST_CLIENT)
     parser.add_argument("--election-id", type=int, default=1)
     args = parser.parse_args()
     try:
+        _configure_bmv2_environment(args)
         if args.preflight_only:
             receipt = make_preflight(args)
             target, digest = write_json(args.preflight, receipt)
